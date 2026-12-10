@@ -1,7 +1,9 @@
 id=teesim
-name=TEESimulator
+name=Meow Simulator
 version=${REPLACEMEVER}
 versionCode=${REPLACEMEVERCODE}
-author=JingMatrix
-description=Redirects key attestation for selected apps to an in-process reference KeyMint trusted application.
-updateJson=https://raw.githubusercontent.com/JingMatrix/TEESimulator/dev/module/update.json
+author=𝗠𝗘𝗢𝗪𝗻𝗮 💅  &  JingMatrix
+webuiIcon=meow.png
+description=Software-based KeyMint implementation.
+banner=https://4kwallpapers.com/images/walls/thumbs_2t/28640.png
+updateJson=https://raw.githubusercontent.com/MeowDump/MeowSimulator/dev/module/update.json
