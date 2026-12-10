@@ -36,7 +36,8 @@ abstract class GitExecutor @Inject constructor(private val execOperations: ExecO
 val gitExecutor = objects.newInstance(GitExecutor::class.java)
 val gitCommitCount = gitExecutor.execute("git rev-list HEAD --count", rootDir).toInt()
 val gitCommitHash = gitExecutor.execute("git rev-parse --verify --short HEAD", rootDir)
-val verName = "v4.0"
+val verName = providers.gradleProperty("releaseVersionName").orElse("v4.0").get()
+val verCode = providers.gradleProperty("releaseVersionCode").orElse(gitCommitCount.toString()).get().toInt()
 
 android {
     namespace = "org.matrix.teesim"
@@ -48,7 +49,7 @@ android {
         applicationId = "org.matrix.teesim"
         minSdk = 29
         targetSdk = 36
-        versionCode = gitCommitCount
+        versionCode = verCode
         versionName = verName
         externalNativeBuild {
             cmake {
@@ -209,7 +210,7 @@ androidComponents {
 
         // Stage per variant so debug and release never clobber each other.
         val tempModuleDir = layout.buildDirectory.dir("module/${variant.name}")
-        val zipFileName = "TEESimulator-$verName-$gitCommitCount-$gitCommitHash-$capitalized.zip"
+        val zipFileName = "TEESimulator-$verName-$verCode-$gitCommitHash-$capitalized.zip"
 
         // Where AGP leaves this variant's native build: stripped .so under stripped_native_libs,
         // and the injector executable (never stripped or packaged by AGP) only under
@@ -231,7 +232,7 @@ androidComponents {
                 // up-to-date across a commit and the module keeps reporting the hash it was first
                 // staged at — in the manager, in the WebUI and in a bug report. Declaring it makes
                 // a new commit re-stage the file.
-                val moduleVer = "$verName ($gitCommitCount-$gitCommitHash-${variant.name})"
+                val moduleVer = "$verName ($verCode-$gitCommitHash-${variant.name})"
                 inputs.property("moduleVersion", moduleVer)
 
                 // Reject a WebUI JS syntax error before it ships (no-op when node is absent).
@@ -288,7 +289,7 @@ androidComponents {
                 from(sourceModuleDir) {
                     include("module.prop")
                     expand(
-                        "REPLACEMEVERCODE" to gitCommitCount.toString(),
+                        "REPLACEMEVERCODE" to verCode.toString(),
                         "REPLACEMEVER" to moduleVer,
                     )
                 }
