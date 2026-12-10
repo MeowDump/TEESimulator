@@ -82,6 +82,10 @@ jobs:
 
           repo = os.environ["GITHUB_REPOSITORY"]
           project_name = os.environ["PROJECT_NAME"]
+          # The module display name is not necessarily the Gradle archive prefix.
+          asset_prefix = re.sub(r"[^A-Za-z0-9._-]+", "", project_name)
+          if not asset_prefix:
+              raise SystemExit(f"Module name {project_name!r} cannot form a release asset filename.")
           update_path = Path("module/update.json")
           update = json.loads(update_path.read_text())
           existing_code = int(update["versionCode"])
@@ -175,14 +179,16 @@ jobs:
 
               update["version"] = release_version
               update["versionCode"] = release_code
-              update["zipUrl"] = (
-                  f"https://github.com/{repo}/releases/download/{release_tag}/"
-                  f"{project_name}-{release_version}-{release_code}-Release.zip"
-              )
               update["changelog"] = (
                   f"https://raw.githubusercontent.com/{repo}/dev/module/changelog.md"
               )
-              update_path.write_text(json.dumps(update, indent=2) + "\n")
+          
+          # Keep OTA metadata and the stable asset filename in lockstep, including on resume.
+          update["zipUrl"] = (
+              f"https://github.com/{repo}/releases/download/{release_tag}/"
+              f"{asset_prefix}-{release_version}-{release_code}-Release.zip"
+          )
+          update_path.write_text(json.dumps(update, indent=2) + "\n")
 
           if run_ok("gh", "release", "view", release_tag):
               raise SystemExit(f"GitHub Release {release_tag} already exists. Refusing to overwrite it.")
@@ -191,7 +197,8 @@ jobs:
               output.write(f"version_name={release_version}\n")
               output.write(f"version_code={release_code}\n")
               output.write(f"tag={release_tag}\n")
-          print(f"Prepared {release_tag} (versionCode {release_code})")
+              output.write(f"asset_prefix={asset_prefix}\n")
+          print(f"Prepared {release_tag} (versionCode {release_code}, asset prefix {asset_prefix})")
           PY
 
       - name: Commit and tag stable release source
@@ -266,13 +273,20 @@ jobs:
 
       - name: Stage the module artifacts
         id: artifacts
-        env:
-          PROJECT_NAME: ${{ steps.project.outputs.name }}
         run: |
           set -euo pipefail
-          rel=$(find out -maxdepth 1 -name "${PROJECT_NAME}-*-Release.zip" -print -quit)
-          dbg=$(find out -maxdepth 1 -name "${PROJECT_NAME}-*-Debug.zip" -print -quit)
-          test -n "$rel" && test -n "$dbg"
+          # Gradle's archive prefix is independent of module.prop's display name.
+          # Discover the actual outputs by build variant instead of assuming the names match.
+          mapfile -t release_zips < <(find out -maxdepth 1 -type f -name '*-Release.zip' -print | sort)
+          mapfile -t debug_zips < <(find out -maxdepth 1 -type f -name '*-Debug.zip' -print | sort)
+          if [ "${#release_zips[@]}" -ne 1 ] || [ "${#debug_zips[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one Release ZIP and one Debug ZIP in out/."
+            echo "Files found in out/:"
+            find out -maxdepth 1 -type f -printf '%f\\n' | sort || true
+            exit 1
+          fi
+          rel="${release_zips[0]}"
+          dbg="${debug_zips[0]}"
           unzip -tq "$rel"
           unzip -tq "$dbg"
           mkdir -p artifact-release artifact-debug
@@ -280,6 +294,8 @@ jobs:
           unzip -q "$dbg" -d artifact-debug
           echo "release=$(basename "$rel" .zip)" >> "$GITHUB_OUTPUT"
           echo "debug=$(basename "$dbg" .zip)" >> "$GITHUB_OUTPUT"
+          echo "release_zip=$rel" >> "$GITHUB_OUTPUT"
+          echo "debug_zip=$dbg" >> "$GITHUB_OUTPUT"
 
       - name: Upload the release module
         uses: actions/upload-artifact@v7
@@ -301,18 +317,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release_meta.outputs.tag }}
           VERSION_NAME: ${{ steps.release_meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.release_meta.outputs.version_code }}
+          ASSET_PREFIX: ${{ steps.release_meta.outputs.asset_prefix }}
           PROJECT_NAME: ${{ steps.project.outputs.name }}
+          RELEASE_ZIP: ${{ steps.artifacts.outputs.release_zip }}
+          DEBUG_ZIP: ${{ steps.artifacts.outputs.debug_zip }}
         run: |
           set -euo pipefail
 
-          # Stable assets use a deterministic filename matching module/update.json.
-          for z in out/"${PROJECT_NAME}"-*-Release.zip out/"${PROJECT_NAME}"-*-Debug.zip; do
-            clean=$(echo "$z" | sed -E 's/-[0-9a-f]{7,}-(Release|Debug)\.zip$/-\1.zip/')
-            [ "$z" = "$clean" ] || mv "$z" "$clean"
-          done
-          rel=$(find out -maxdepth 1 -name "${PROJECT_NAME}-*-Release.zip" -print -quit)
-          dbg=$(find out -maxdepth 1 -name "${PROJECT_NAME}-*-Debug.zip" -print -quit)
-          test -n "$rel" && test -n "$dbg"
+          # Rename the exact, validated Gradle outputs to the filenames in module/update.json.
+          rel="out/${ASSET_PREFIX}-${VERSION_NAME}-${VERSION_CODE}-Release.zip"
+          dbg="out/${ASSET_PREFIX}-${VERSION_NAME}-${VERSION_CODE}-Debug.zip"
+          mv "$RELEASE_ZIP" "$rel"
+          mv "$DEBUG_ZIP" "$dbg"
 
           # The release source, generated OTA metadata, and changelog were committed and
           # tagged before the build. This step only publishes the already-verified assets.
@@ -330,6 +347,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
           PROJECT_NAME: ${{ steps.project.outputs.name }}
+          RELEASE_ZIP: ${{ steps.artifacts.outputs.release_zip }}
+          DEBUG_ZIP: ${{ steps.artifacts.outputs.debug_zip }}
         run: |
           set -euo pipefail
           code=$(git rev-list HEAD --count)
@@ -356,8 +375,8 @@ jobs:
             --target "${{ github.sha }}" \
             --title "${PROJECT_NAME} canary ${code}" \
             --notes "$notes" \
-            out/"${PROJECT_NAME}"-*-Release.zip \
-            out/"${PROJECT_NAME}"-*-Debug.zip
+            "$RELEASE_ZIP" \
+            "$DEBUG_ZIP"
 
       - name: Keep only the five most recent canaries
         if: >-
