@@ -3,25 +3,203 @@ name: Build
 on:
   push:
     branches: [dev]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_type:
+        description: "Choose what to publish"
+        required: true
+        type: choice
+        default: stable
+        options:
+          - stable
+
+permissions:
+  contents: write
+
+concurrency:
+  group: MeowSimulator-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   module:
     runs-on: ubuntu-latest
-    # A "Release TEESimulator v…" commit is cut straight to a v* tag, which builds and publishes it.
-    # Skip its redundant dev-push build entirely so the same code never builds (or canaries) twice.
-    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'Release TEESimulator v')) }}
-    permissions:
-      contents: write # publish canary prereleases and tagged releases
     env:
       NDK_VERSION: "28.2.13676358"
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
-          fetch-depth: 0 # full history so the commit-count version is correct
+          fetch-depth: 0
+
+      - name: Verify stable release branch
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_type == 'stable' }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/dev" ]; then
+            echo "::error::Stable releases must be dispatched from the dev branch because OTA metadata is served from dev."
+            exit 1
+          fi
+
+      - name: Prepare semantic release metadata
+        id: release_meta
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_type == 'stable' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          def git(*args):
+              return subprocess.check_output(["git", *args], text=True).strip()
+
+          def run_ok(*args):
+              return subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+          def parse_version(value):
+              match = re.fullmatch(r"v?(\d+)\.(\d+)(?:\.(\d+))?", value.strip())
+              if not match:
+                  raise ValueError(f"Unsupported semantic version: {value!r}")
+              return tuple(int(x or 0) for x in match.groups())
+
+          def version_text(parts):
+              return ".".join(str(x) for x in parts)
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          update_path = Path("module/update.json")
+          update = json.loads(update_path.read_text())
+          existing_code = int(update["versionCode"])
+
+          tags = git("tag", "--list", "v[0-9]*", "--sort=-v:refname").splitlines()
+          valid_tags = []
+          for candidate in tags:
+              try:
+                  valid_tags.append((parse_version(candidate), candidate))
+              except ValueError:
+                  pass
+
+          latest_tag = valid_tags[0][1] if valid_tags else None
+          latest_tag_commit = git("rev-parse", latest_tag) if latest_tag else None
+          head = git("rev-parse", "HEAD")
+
+          # If a previous run pushed the release commit/tag but failed before creating
+          # the GitHub Release, reuse that exact version rather than incrementing again.
+          if latest_tag and latest_tag_commit == head and not run_ok("gh", "release", "view", latest_tag):
+              release_tag = latest_tag
+              release_version = "v" + version_text(parse_version(latest_tag))
+              release_code = existing_code
+              if update.get("version") != release_version:
+                  raise SystemExit("Pending tag exists, but module/update.json does not match it; refusing to guess.")
+              print(f"Resuming unpublished release {release_tag}")
+          else:
+              if latest_tag:
+                  base = parse_version(latest_tag)
+                  commit_range = f"{latest_tag}..HEAD"
+              else:
+                  base = parse_version(update["version"])
+                  commit_range = "HEAD"
+
+              commits = subprocess.check_output(
+                  ["git", "log", commit_range, "--format=%H%x1f%s%x1f%b%x1e"],
+                  text=True
+              )
+              records = [r for r in commits.split("\x1e") if r.strip()]
+              bump = 0
+              categorized = {"Breaking changes": [], "Features": [], "Fixes and performance": []}
+
+              for record in records:
+                  fields = record.strip().split("\x1f", 2)
+                  if len(fields) < 3:
+                      continue
+                  subject, body = fields[1].strip(), fields[2].strip()
+                  combined = subject + "\n" + body
+                  match = re.match(r"^(feat|fix|perf)(?:\([^)]+\))?(!)?:\s*(.+)$", subject, re.I)
+                  breaking = bool(re.search(r"(^|\n)BREAKING CHANGE:\s*", body, re.I)) or bool(match and match.group(2))
+                  if breaking:
+                      bump = max(bump, 3)
+                      categorized["Breaking changes"].append(subject)
+                  elif match and match.group(1).lower() == "feat":
+                      bump = max(bump, 2)
+                      categorized["Features"].append(subject)
+                  elif match and match.group(1).lower() in ("fix", "perf"):
+                      bump = max(bump, 1)
+                      categorized["Fixes and performance"].append(subject)
+
+              if bump == 0:
+                  raise SystemExit(
+                      "No feat:, fix:, perf:, or breaking-change commits found since the latest stable tag. "
+                      "Use Conventional Commits or add a qualifying commit before releasing."
+                  )
+
+              major, minor, patch = base
+              if bump == 3:
+                  next_version = (major + 1, 0, 0)
+              elif bump == 2:
+                  next_version = (major, minor + 1, 0)
+              else:
+                  next_version = (major, minor, patch + 1)
+
+              release_version = "v" + version_text(next_version)
+              release_tag = release_version
+              release_code = existing_code + 1
+
+              sections = [f"# MeowSimulator {release_version}", ""]
+              for heading, entries in categorized.items():
+                  if entries:
+                      sections.extend([f"## {heading}", ""])
+                      sections.extend(f"- {entry}" for entry in entries)
+                      sections.append("")
+              sections.extend([
+                  "## Installation",
+                  "",
+                  "Download the Release ZIP from the GitHub release assets and flash it through your root manager.",
+                  ""
+              ])
+              Path("module/changelog.md").write_text("\n".join(sections))
+
+              update["version"] = release_version
+              update["versionCode"] = release_code
+              update["zipUrl"] = (
+                  f"https://github.com/{repo}/releases/download/{release_tag}/"
+                  f"MeowSimulator-{release_version}-{release_code}-Release.zip"
+              )
+              update["changelog"] = (
+                  f"https://raw.githubusercontent.com/{repo}/dev/module/changelog.md"
+              )
+              update_path.write_text(json.dumps(update, indent=2) + "\n")
+
+          if run_ok("gh", "release", "view", release_tag):
+              raise SystemExit(f"GitHub Release {release_tag} already exists. Refusing to overwrite it.")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"version_name={release_version}\n")
+              output.write(f"version_code={release_code}\n")
+              output.write(f"tag={release_tag}\n")
+          print(f"Prepared {release_tag} (versionCode {release_code})")
+          PY
+
+      - name: Commit and tag stable release source
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_type == 'stable' }}
+        env:
+          TAG: ${{ steps.release_meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add module/update.json module/changelog.md
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(release): ${TAG} [skip ci]"
+            fi
+            git tag -a "$TAG" -m "MeowSimulator ${TAG}"
+            # Push branch and tag atomically. If either ref cannot be updated, neither is published.
+            git push --atomic origin HEAD:refs/heads/dev "refs/tags/$TAG"
+          fi
 
       - name: Install build tools
         run: |
@@ -30,12 +208,10 @@ jobs:
 
       - name: Set up the Android SDK and NDK
         uses: android-actions/setup-android@v4
+
       - name: Install NDK, CMake and build-tools
         run: sdkmanager --install "ndk;${NDK_VERSION}" "cmake;3.22.1" "build-tools;36.0.0" "platforms;android-36"
 
-      # The whole build is driven by Gradle via the committed wrapper: AGP produces the control
-      # daemon's dex and builds the native interceptors through externalNativeBuild (CMake), whose
-      # AIDL is generated with the build-tools above.
       - name: Set up JDK
         uses: actions/setup-java@v6
         with:
@@ -45,8 +221,6 @@ jobs:
       - name: Set up Rust
         run: |
           rustup target add aarch64-linux-android x86_64-linux-android
-          # Pinned for reproducibility. cargo-ndk 4 sets bindgen's NDK-sysroot clang args by default,
-          # which rust/build.sh (openssl-sys bindgens BoringSSL) relies on.
           cargo install cargo-ndk --version 4.1.2 --locked
 
       - name: Cache Cargo
@@ -57,9 +231,6 @@ jobs:
             rust/target
           key: cargo-${{ hashFiles('rust/**/Cargo.toml') }}
 
-      # Enforce the TA's cast lints on the shipped target before building: capi's
-      # KeyParameter conversion denies lossy integer casts (see #205), so a new
-      # unguarded cast fails here rather than silently mis-encoding a tag.
       - name: Lint the KeyMint TA (clippy)
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
@@ -67,21 +238,29 @@ jobs:
           rustup component add clippy
           ./rust/build.sh clippy
 
-      - name: Build the module
+      - name: Build stable release
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_type == 'stable' }}
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
+          VERSION_NAME: ${{ steps.release_meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.release_meta.outputs.version_code }}
+        run: ./gradlew -PreleaseVersionName="$VERSION_NAME" -PreleaseVersionCode="$VERSION_CODE" zipRelease zipDebug
+
+      - name: Build development/canary
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release_type == 'stable') }}
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
         run: ./gradlew zipRelease zipDebug
 
-      # upload-artifact re-zips whatever it is given on download, so handing it the built module zip
-      # yields a zip-of-a-zip that has to be unpacked twice before flashing. Unpack each variant and
-      # upload its contents, so the downloaded artifact is a single, directly-flashable module. Release
-      # and Debug go up as separate artifacts, each named after its build.
       - name: Stage the module artifacts
         id: artifacts
         run: |
           set -euo pipefail
-          rel=$(ls out/TEESimulator-*-Release.zip)
-          dbg=$(ls out/TEESimulator-*-Debug.zip)
+          rel=$(find out -maxdepth 1 -name 'MeowSimulator-*-Release.zip' -print -quit)
+          dbg=$(find out -maxdepth 1 -name 'MeowSimulator-*-Debug.zip' -print -quit)
+          test -n "$rel" && test -n "$dbg"
+          unzip -tq "$rel"
+          unzip -tq "$dbg"
           mkdir -p artifact-release artifact-debug
           unzip -q "$rel" -d artifact-release
           unzip -q "$dbg" -d artifact-debug
@@ -102,53 +281,35 @@ jobs:
           path: artifact-debug/*
           if-no-files-found: error
 
-      # --- stable release (pushed v* tag) --------------------------------------------------------
-      #
-      # `git tag vX && git push --tags` publishes the release here from the very zips this build
-      # produced — nothing is hand-uploaded, so the assets can never drift from what was built.
-      # The build stamps every zip with the commit hash for canary traceability; a tagged release is
-      # named by its tag, so that hash is stripped from the asset names first, giving the exact zip
-      # name module/update.json's zipUrl points at. The OTA descriptor (module/update.json) and the
-      # changelog live in the repo and are served from the branch (raw.githubusercontent) — not
-      # generated here — so this step only builds the release and uses the changelog as its body.
-      # Bump module/update.json's version/versionCode/zipUrl to match the tag before tagging.
-      - name: Publish release
-        if: ${{ success() && github.ref_type == 'tag' && startsWith(github.ref_name, 'v') }}
+      - name: Publish stable GitHub Release
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.release_type == 'stable' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.release_meta.outputs.tag }}
+          VERSION_NAME: ${{ steps.release_meta.outputs.version_name }}
         run: |
           set -euo pipefail
-          # Drop the -<hash> segment sitting before -Release/-Debug so the release assets read
-          # TEESimulator-<ver>-<count>-Release.zip, matching module/update.json's zipUrl.
-          for z in out/TEESimulator-*-Release.zip out/TEESimulator-*-Debug.zip; do
+
+          # Stable assets use a deterministic filename matching module/update.json.
+          for z in out/MeowSimulator-*-Release.zip out/MeowSimulator-*-Debug.zip; do
             clean=$(echo "$z" | sed -E 's/-[0-9a-f]{7,}-(Release|Debug)\.zip$/-\1.zip/')
             [ "$z" = "$clean" ] || mv "$z" "$clean"
           done
-          rel=$(ls out/TEESimulator-*-Release.zip)
-          dbg=$(ls out/TEESimulator-*-Debug.zip)
-          # `%s` argument, never the format string, so a `%` anywhere in the changelog stays literal.
-          notes=$(printf '# TEESimulator %s\n\n%s\n' "${TAG}" "$(cat module/changelog.md)")
-          # Recreated rather than edited so a re-run replaces the assets instead of appending a second
-          # copy. No --cleanup-tag: the release is rebuilt, the pushed release tag is kept.
-          gh release delete "$TAG" --yes 2>/dev/null || true
+          rel=$(find out -maxdepth 1 -name 'MeowSimulator-*-Release.zip' -print -quit)
+          dbg=$(find out -maxdepth 1 -name 'MeowSimulator-*-Debug.zip' -print -quit)
+          test -n "$rel" && test -n "$dbg"
+
+          # The release source, generated OTA metadata, and changelog were committed and
+          # tagged before the build. This step only publishes the already-verified assets.
           gh release create "$TAG" \
             --latest \
-            --title "TEESimulator ${TAG}" \
-            --notes "$notes" \
+            --title "MeowSimulator ${VERSION_NAME}" \
+            --notes-file module/changelog.md \
             "$rel" "$dbg"
 
-      # --- canary distribution (dev push) --------------------------------------------------------
-      #
-      # The zips are also attached to a rolling prerelease so testers (and the WebUI updater) can
-      # download without a GitHub account: an Actions artifact 401s an anonymous caller, a release
-      # asset does not. Marked prerelease so releases/latest keeps pointing at the last stable tag.
-      # Release commits never reach here — the job-level `if` skips their dev build outright.
       - name: Publish canary prerelease
         if: >-
-          success() &&
-          (github.event_name == 'workflow_dispatch' ||
-           (github.event_name == 'push' && github.ref == 'refs/heads/dev'))
+          success() && github.event_name == 'push' && github.ref == 'refs/heads/dev'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -164,34 +325,27 @@ jobs:
 
           Built from [\`${short}\`](${COMMIT_URL}) by [run ${{ github.run_id }}](${RUN_URL}).
 
-          A canary — the current state of \`dev\`, tested by CI and nothing else, published as a
-          prerelease so it can be downloaded (and flashed from the WebUI) without a GitHub account.
+          A canary build for testing. Stable releases are published separately through the manual
+          stable-release workflow.
 
           | Build | Use it when |
           | :-- | :-- |
           | \`…-Debug.zip\` | Chasing a bug — far more logging. |
-          | \`…-Release.zip\` | You just want the newest code. |
-
-          Only the five most recent canaries are kept.
+          | \`…-Release.zip\` | You want the newest development code. |
           EOF
           )
-          # Recreate rather than edit so a re-run replaces the build instead of appending assets.
           gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$tag" \
             --prerelease \
             --target "${{ github.sha }}" \
-            --title "TEESimulator canary ${code}" \
+            --title "MeowSimulator canary ${code}" \
             --notes "$notes" \
-            out/TEESimulator-*-Release.zip \
-            out/TEESimulator-*-Debug.zip
+            out/MeowSimulator-*-Release.zip \
+            out/MeowSimulator-*-Debug.zip
 
-      # Five is enough to bisect a regression; sorted by version code (commit count, monotonic), not
-      # date, which reruns and reverts can disorder.
       - name: Keep only the five most recent canaries
         if: >-
-          success() &&
-          (github.event_name == 'workflow_dispatch' ||
-           (github.event_name == 'push' && github.ref == 'refs/heads/dev'))
+          success() && github.event_name == 'push' && github.ref == 'refs/heads/dev'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
