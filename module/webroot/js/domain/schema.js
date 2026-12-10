@@ -86,7 +86,6 @@ export const FIELDS = [
   {
     key: "keybox", path: ["keybox"], label: "Keybox", group: "attestation",
     type: "keybox", re: KEYBOX_RE, required: true, default: "keybox.xml",
-    help: "An *.xml keybox under /data/adb/teesim; import and inspect them on Keyboxes.",
   },
   // Two modes, so they render as one segmented control rather than a drop-down: both are
   // visible at a glance and picking one is a single tap. `optionHelp` is what the chosen
@@ -109,9 +108,6 @@ export const FIELDS = [
     key: "applyProperties", path: ["applyProperties"], label: "Apply to system properties",
     group: "attestation", type: "toggle", required: false, default: false,
     exclusive: "write the device's system properties",
-    help: "Writes the ids, patch levels and OS version this profile attests into the properties " +
-      "they are read from — only ones this device has and that say what it attests, and never " +
-      "past a reboot.",
   },
   // --- security patch levels (folded away in the editor to keep it concise). Empty means
   //     "use the default", i.e. the harvested value — so these are optional, not required. ---
@@ -136,10 +132,10 @@ export const FIELDS = [
   { key: "product", path: ["product"], label: "Product", group: "identity", type: "text", required: false, default: "" },
   { key: "manufacturer", path: ["manufacturer"], label: "Manufacturer", group: "identity", type: "text", required: false, default: "" },
   { key: "model", path: ["model"], label: "Model", group: "identity", type: "text", required: false, default: "" },
-  { key: "serial", path: ["serial"], label: "Serial", group: "identity", type: "text", required: false, default: "" },
-  { key: "imei", path: ["imei"], label: "IMEI", group: "identity", type: "text", required: false, default: "" },
-  { key: "meid", path: ["meid"], label: "MEID", group: "identity", type: "text", required: false, default: "" },
-  { key: "imei2", path: ["imei2"], label: "IMEI2", group: "identity", type: "text", required: false, default: "" },
+  { key: "serial", path: ["serial"], label: "Serial", group: "identity", type: "text", required: false, default: "", ui: false, },
+  { key: "imei", path: ["imei"], label: "IMEI", group: "identity", type: "text", required: false, default: "", ui: false, },
+  { key: "meid", path: ["meid"], label: "MEID", group: "identity", type: "text", required: false, default: "", ui: false, },
+  { key: "imei2", path: ["imei2"], label: "IMEI2", group: "identity", type: "text", required: false, default: "", ui: false, },
   // The OS version and the verified boot hash close the identity group: they are attested
   // about this device like the ids above, and the one place to state another device's is here,
   // beside the names and serials that have to agree with it.
@@ -161,12 +157,6 @@ export const FIELDS = [
     // would say "Apps" three inches under "Target apps".
     key: "apps", path: ["apps"], label: "Apps", labelHidden: true, group: "apps", type: "scope",
     re: APP_ENTRY_RE, required: true, default: [],
-  },
-  {
-    key: "autoIncludeNewApps", path: ["autoIncludeNewApps"], label: "Auto-include new apps",
-    group: "apps", type: "toggle", required: false, default: false,
-    exclusive: "auto-include new apps",
-    help: "Targets apps installed from now on, found on a rescan; existing apps stay untouched.",
   },
 ];
 

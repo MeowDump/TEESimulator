@@ -44,8 +44,6 @@
 //       usage" button calls this; `cleared` is how many app entries were dropped.
 //   keyAdmin("inspect", { alias })   -> { ok, alias, cert{…}, attestation:{…}|null }
 //   keyAdmin("delete",  { alias })   -> { ok, deleted }
-//   keyAdmin("logs", { after, max }) -> { ok, lines:[{ seq, level, tag, text }], nextAfter }
-//   keyAdmin("logsWrite", { dir, name, text }) -> { ok, path } | { ok:false, error }
 //       the daemon (root) writes `text` to <dir>/<safe(name)>, creating dir; it names and
 //       places the file since the WebView ignores download filenames and Content-Disposition.
 //   keyAdmin("keyboxInspect", { name, refresh? }) -> { ok, name, deviceId, revocationListAvailable,
@@ -153,7 +151,7 @@ export async function iconDataUrl(pkg, userId) {
 async function request(method, path, body) {
   const t0 = Date.now();
   console.log("[keyAdmin] → %s %s", method, path);
-  // A request body can be large (e.g. a full log dump for logsWrite), so it is handed to the helper
+  // A request body can be large (e.g. a report payload), so it is handed to the helper
   // through a root-only temp file rather than the command line. The helper streams it with a
   // Content-Length; we delete it afterwards.
   let bodyFile = null;
@@ -212,12 +210,8 @@ const idsQuery = (args) => "?ids=" + encodeURIComponent(((args && args.ids) || [
 // The keybox filename, likewise encoded; the daemon re-validates it to a safe basename.
 const nameQuery = (args) => "?name=" + encodeURIComponent((args && args.name) || "");
 
-// Logs poll: fetch only lines newer than the cursor, bounded.
-const logsQuery = (args) =>
-  `?after=${Number((args && args.after) || 0)}&max=${Number((args && args.max) || 500)}`;
-
 // Canary install target: the release tag and which asset variant to flash. Both
-// travel in the query string (mirroring aliasQuery/logsQuery — request() takes no
+// travel in the query string (mirroring aliasQuery — request() takes no
 // body), encoded so any character is inert; variant defaults to "release".
 const canaryInstallQuery = (args) =>
   "?tag=" + encodeURIComponent((args && args.tag) || "") +
@@ -229,16 +223,15 @@ const canaryInstallQuery = (args) =>
 const rkpNameQuery = (args) =>
   "?name=" + encodeURIComponent((args && args.name) || "");
 
-// The save target: the chosen folder and filename, both encoded so any character is inert.
-// The log text itself rides in the request body (too large for a query), not here.
-const logsWriteQuery = (args) =>
+// The report destination: folder and filename are encoded as query parameters.
+const reportPathQuery = (args) =>
   "?dir=" + encodeURIComponent((args && args.dir) || "") +
   "&name=" + encodeURIComponent((args && args.name) || "");
 
 // The bug-report bundle. Redaction is on unless explicitly turned off, and package names are kept
 // unless explicitly mapped — they are load-bearing for triage.
 const reportQuery = (args) =>
-  logsWriteQuery(args) +
+  reportPathQuery(args) +
   ((args && args.redact === false) ? "&redact=0" : "") +
   ((args && args.mapPackages) ? "&mapPackages=1" : "");
 
@@ -253,24 +246,13 @@ export async function keyAdmin(action, args = {}) {
       // last push, which costs nothing. refresh:true forces a live re-resolve (a full installed-app
       // enumeration) and belongs only on a user-driven refresh, never on a load or a poll.
       return request("GET", "/keys/db" + (args && args.refresh ? "?refresh=1" : ""));
-    case "scope":
-      // The daemon's RESOLVED per-profile truth from the last push:
-      //   { ok, epoch, resolvedAtMs, baselineReady,
-      //     profiles:[ { id, autoInclude, packages:[…], explicitUids:[…], autoUids:[…] } ] }
-      // The only place auto-included uids are visible — the rule needs known_packages.json, which is
-      // root-only and unreadable from here, so this cannot be recomputed client-side. It changes only
-      // when the daemon re-resolves (start, config.json change, POST /rescan), so it is deliberately
-      // NOT part of the Scope page's 9s /packages poll. An older daemon 404s this; treat that as
-      // "no auto data" rather than an error.
-      return request("GET", "/scope");
     case "packages":
       return request("GET", "/packages");
     case "usageClear":
       return request("POST", "/usage/clear");
     case "rescan":
-      // Re-resolve and re-push the config against the live device. This is how a newly installed
-      // app is discovered — there is no package observer in the daemon, so the Profiles screen's
-      // pull-to-refresh is what goes and looks. Resolves to { ok, uids }.
+      // Refresh the installed-app inventory. The daemon has no package observer, so this is the
+      // explicit scan used by the Scope picker and pull-to-refresh. Resolves to { ok, uids }.
       return request("POST", "/rescan");
     case "rkpList":
       // The user's RKP-only delete intents, so the view can show a Restore control for each deleted
@@ -291,10 +273,6 @@ export async function keyAdmin(action, args = {}) {
       return request("GET", "/keys/inspect" + aliasQuery(args));
     case "delete":
       return request("POST", "/keys/delete" + aliasQuery(args));
-    case "logs":
-      return request("GET", "/logs" + logsQuery(args));
-    case "logsWrite":
-      return request("POST", "/logs/write" + logsWriteQuery(args), args.text);
     case "report":
       // The daemon assembles the zip and writes it itself — the whole rotation, the config, a
       // property allowlist and the installed-module list, redacted on the way past. Nothing passes

@@ -65,7 +65,7 @@
 /* --- panel heads (each controller paints its own) ----------------------- */
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; flex-wrap: wrap; }
 .panel-title { margin: 0; font-size: 20px; font-weight: 700; }
-/* A second panel stacked inside the Keyboxes screen (Remote Key Provision): its own flex column
+/* A second panel stacked inside the Keyboxes screen (Remote Key Provisioning (RKP): its own flex column
    restores the head-to-card gap the screen only gives its direct children. */
 .rkp-section { display: flex; flex-direction: column; gap: 14px; }
 .panel-actions { display: flex; gap: 8px; }
@@ -358,8 +358,17 @@ html, body { overscroll-behavior-y: contain; }
 
 /* modal dialog (confirm / prompt) */
 .modal { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; max-width: 360px; width: 100%; display: flex; flex-direction: column; gap: 16px; }
-.modal-msg { margin: 0; }
-.modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.modal-msg { margin: 0; line-height: 1.45; }
+.modal > * { min-width: 0; }
+.modal .input { display: block; width: 100%; min-width: 0; max-width: 100%; }
+.modal-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; padding-top: 2px; }
+.modal-actions .btn { min-width: 92px; flex: 0 1 auto; }
+@media (max-width: 380px) {
+  .overlay-modal { padding: 14px; }
+  .modal { padding: 18px 16px; gap: 14px; }
+  .modal-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .modal-actions .btn { width: 100%; min-width: 0; }
+}
 
 /* bottom sheet (keybox import) */
 .sheet {
@@ -387,11 +396,10 @@ html, body { overscroll-behavior-y: contain; }
 }
 .drill-title { margin: 0; font-size: 18px; font-weight: 700; }
 .drill-title:focus-visible { outline: none; }
-/* The profile's name IS the drill-in's title, and editing it is tapping it. Transparent until
-   focused, when it takes a box so it is plainly a field. */
+/* Profile name follows the same type family and scale as the rest of the editor. */
 .drill-title-input {
   flex: 0 1 auto; width: auto; max-width: 100%; min-width: 0; min-height: 40px; padding: 6px 10px;
-  font: inherit; font-size: 18px; font-weight: 700; color: var(--fg);
+  font-family: inherit; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--fg);
   background: transparent; border: 1px solid transparent; border-bottom-color: var(--line);
   border-radius: 10px 10px 0 0;
 }
@@ -406,45 +414,6 @@ html, body { overscroll-behavior-y: contain; }
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none;
   padding: 12px 16px; border-top: 1px solid var(--line); background: var(--bg);
 }
-
-/* --- logs --------------------------------------------------------------- */
-/* Unlike the other panels (where the whole page scrolls), the logs screen is pinned to
- * the viewport height so the PANE scrolls internally. That is what makes the jump-to-top
- * / jump-to-bottom buttons work — they move the pane, not the page — and keeps them
- * pinned in view instead of stranded at the far end of a long page. */
-#tab-logs.screen { height: calc(100dvh - var(--topbar-h)); min-height: 0; overflow: hidden; }
-.logs { position: relative; display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
-.logs-head { gap: 10px; }
-.logs-tools { display: flex; gap: 6px; }
-.logs-msg { color: var(--muted); font-size: 12px; }
-.logs-msg.off { color: var(--danger); }
-.logs-pane {
-  margin: 0; padding: 12px; background: var(--card); border: 1px solid var(--line);
-  border-radius: var(--radius-sm); flex: 1; min-height: 240px; overflow: auto; overflow-wrap: anywhere;
-  white-space: pre-wrap; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-.logline { color: var(--fg); }
-.logline.lv-v, .logline.lv-d { color: var(--muted); }
-.logline.lv-w { color: var(--warn); }
-.logline.lv-e, .logline.lv-f { color: var(--danger); }
-.logs-tools { flex-wrap: wrap; }
-/* Two floating buttons over the log pane: jump to top (↑) and jump to bottom (↓), stacked. */
-.logs-fabs {
-  position: absolute; right: 18px; bottom: 18px; z-index: 5;
-  display: flex; flex-direction: column; gap: 8px;
-}
-.logs-fab {
-  width: 40px; height: 40px;
-  border: 1px solid var(--line); border-radius: 50%;
-  background: var(--card); color: var(--accent); cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
-}
-.logs-fab:hover { border-color: var(--accent); }
-.logs-fab:active { transform: scale(0.94); }
-.fab-chevron { width: 9px; height: 9px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; }
-.fab-chevron.down { transform: translateY(-2px) rotate(45deg); }
-.fab-chevron.up { transform: translateY(2px) rotate(-135deg); }
 
 /* --- sheets: extra breathing room above the primary/reset action -------- */
 .sheet-submit { margin-top: 8px; }
@@ -583,7 +552,7 @@ html, body { overscroll-behavior-y: contain; }
  * left empty will attest something other than what the System screen shows. */
 .resolve-hint.from-keybox { color: var(--accent); }
 
-/* --- toggle switch (schema 'toggle' widget + Scope auto-include) --------- */
+/* --- toggle switch (schema 'toggle' widget) ------------------------------ */
 /* A checkbox styled as an iOS-style switch: the real <input> lies invisible over the
  * whole control so a tap anywhere flips it, and the track/thumb are driven off :checked. */
 .switch { position: relative; display: inline-flex; flex: none; width: 52px; height: 32px; align-self: flex-start; }
@@ -609,8 +578,6 @@ html, body { overscroll-behavior-y: contain; }
 .scope-chip.advanced .scope-chip-dot { background: var(--accent); }
 .chip-sub { color: var(--muted); font-size: 11px; }
 .chip-avatar-uid { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent-weak); color: var(--accent); font-size: 11px; font-weight: 700; }
-/* The auto-include toggle when another profile owns it: the switch plus a short "used by" note. */
-.toggle-locked { display: inline-flex; align-items: center; gap: 10px; }
 .switch.disabled { opacity: .5; }
 
 /* Compact toggle field: one row — title + help stacked on the left, switch inline on the right. */
@@ -619,7 +586,7 @@ html, body { overscroll-behavior-y: contain; }
 .toggle-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
 .toggle-main .field-help { margin: 0; }
 
-/* Remote Key Provision: the two rkp_only knobs are deletable — a present one carries a square trash
+/* Remote Key Provisioning (RKP): the two rkp_only knobs are deletable — a present one carries a square trash
    button, a deleted one is dimmed with a "removed" chip and a Restore. */
 .rkp-del { flex: none; width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); border: 1px solid var(--danger); background: transparent; color: var(--danger); cursor: pointer; }
 .rkp-del:active { background: var(--chip); }
@@ -628,25 +595,28 @@ html, body { overscroll-behavior-y: contain; }
 .rkp-row.deleted .chip { align-self: flex-start; margin-top: 2px; }
 
 /* --- scope picker page (drill-in) --------------------------------------- */
-/* Search row: a rounded field with a leading search-icon button and a trailing sort-icon button,
- * both inside the field. Sticky so it rides the top of the scrolling body. */
+.scope-head { align-items: center; }
+.scope-heading-copy { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.scope-heading-subtitle { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Search is sticky with the category control, so users never lose their main navigation. */
 .scope-search { position: sticky; top: 0; z-index: 3; background: var(--bg); padding: 4px 0; flex: none; }
-.scope-search-field { display: flex; align-items: center; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; }
-.scope-search-field:focus-within { border-color: var(--accent); }
-.scope-search-input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 10px 2px; color: var(--fg); font: inherit; outline: none; }
-/* The field container owns the focus affordance (its border turns accent); the input inside must show
- * NO ring of its own. This :focus rule is needed to beat the base `.input:focus` outline it inherits. */
+.scope-search-field { display: flex; align-items: center; gap: 2px; min-height: 48px; background: var(--card); border: 1px solid var(--line); border-radius: 15px; padding: 0 5px 0 12px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.scope-search-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
+.scope-search-input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 10px 3px; color: var(--fg); font: inherit; outline: none; }
 .scope-search-input:focus { outline: none; box-shadow: none; border: 0; }
-.scope-search-btn, .scope-sort-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: 50%; }
-.scope-search-btn { color: var(--accent); }
-.scope-sort-btn:hover { color: var(--accent); background: var(--accent-weak); }
-.scope-sort-btn:focus-visible, .scope-search-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* Search + sort glyphs are inline SVG (svgIcon) inheriting currentColor from the button — no CSS icon. */
-.scope-search-btn svg, .scope-sort-btn svg { display: block; }
+.scope-search-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+.scope-sort-btn, .scope-clear-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: 11px; }
+.scope-clear-btn { font-size: 23px; line-height: 1; }
+.scope-sort-btn:hover, .scope-clear-btn:hover { color: var(--accent); background: var(--accent-weak); }
+.scope-sort-btn:focus-visible, .scope-clear-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.scope-sort-btn svg { display: block; }
 
-/* Group filter: full-width segmented control, each seg spanning evenly. */
-.scope-filters { display: flex; align-self: stretch; max-width: 100%; flex: none; }
-.scope-filters .seg { flex: 1; padding: 8px 6px; white-space: nowrap; min-width: 0; }
+/* Category tabs: count and label stay legible even on narrow phones. */
+.scope-filters { display: flex; align-self: stretch; max-width: 100%; flex: none; position: sticky; top: 56px; z-index: 2; background: var(--bg); padding: 5px 0 7px; gap: 5px; }
+.scope-filters .seg { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 5px; white-space: nowrap; min-width: 0; min-height: 44px; }
+.scope-filter-label { overflow: hidden; text-overflow: ellipsis; }
+.scope-filter-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--chip); color: var(--muted); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.scope-filters .seg.on .scope-filter-count { background: var(--accent-weak); color: var(--accent); }
 
 /* User filter: the same segmented control, drawn only on a device with more than one Android user.
  * A user name can be long ("Work profile"), so segs scroll sideways instead of squeezing. */
@@ -654,9 +624,17 @@ html, body { overscroll-behavior-y: contain; }
 .scope-users .seg { flex: 1 0 auto; padding: 6px 12px; white-space: nowrap; font-size: 13px; min-height: 36px; }
 
 /* Ops row: the bulk selection verbs on the left, a live selected-count on the right. */
-.scope-ops { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; flex: none; padding: 2px 2px 0; }
-.scope-ops-btns { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.scope-ops-btns .linklike { min-height: 32px; }
+.scope-ops-card { display: flex; flex-direction: column; gap: 10px; flex: none; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.scope-ops-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.scope-ops-summary { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.scope-ops-summary strong { font-size: 13px; }
+.scope-count-badge { flex: none; padding: 4px 9px; border-radius: 999px; background: var(--accent-weak); color: var(--accent); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.scope-ops-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.scope-bulk-btn { min-height: 38px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
+.scope-bulk-btn.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }
+.scope-bulk-btn:disabled { opacity: .42; cursor: default; }
+.scope-bulk-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.scope-ops-foot { margin: -2px 0 0; }
 .linklike.danger { color: var(--danger); }
 
 .scope-status { display: flex; align-items: center; gap: 10px; padding: 12px 0; }
@@ -664,15 +642,16 @@ html, body { overscroll-behavior-y: contain; }
 .scope-section-title { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
 
 .scope-list { display: flex; flex-direction: column; gap: 6px; }
-.scope-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 12px; min-height: 56px; font: inherit; color: var(--fg); cursor: pointer; }
+.scope-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 13px; padding: 10px 12px; min-height: 68px; font: inherit; color: var(--fg); cursor: pointer; }
 .scope-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.scope-row { transition: background-color .14s ease, border-color .14s ease, transform .12s ease; }
+.scope-row:not(:disabled):active { transform: scale(.995); }
+@media (hover: hover) {
+  .scope-row:not(:disabled):hover { border-color: var(--accent); }
+  .list-row:hover { background: var(--accent-weak); }
+}
 .scope-row.selected { border-color: var(--accent); background: var(--accent-weak); }
 .scope-row.claimed { opacity: .5; cursor: default; }
-/* Auto-included: in scope, but not by the user's hand. Dashed and hollow throughout, deliberately
- * never the solid/ticked treatment a deliberate pick gets — that contrast IS the message. */
-.scope-row.auto { border-color: var(--accent); border-style: dashed; }
-.scope-auto { font-size: 10px; padding: 2px 8px; color: var(--accent); border: 1px dashed var(--accent); background: transparent; }
-.scope-auto-note { margin: 0; }
 .scope-row:disabled { cursor: default; }
 
 /* Row icon: the lazy <img> and its letter-avatar fallback share one 40x40 rounded box. The
@@ -685,9 +664,9 @@ html, body { overscroll-behavior-y: contain; }
 .avatar { flex: none; width: 40px; height: 40px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 16px; }
 
 .scope-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.scope-label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.scope-name { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
-.scope-pkg { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.scope-label { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
+.scope-name { font-weight: 650; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+.scope-package { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; line-height: 1.25; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .scope-pill { font-size: 10px; padding: 2px 8px; }
 /* Which Android user a row's copy of the app lives in. Neutral by default; a work profile is the
  * one worth picking out, since its apps are the ones a profile most often means to target. */
@@ -719,3 +698,1614 @@ html, body { overscroll-behavior-y: contain; }
 .sort-opt-check { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line); position: relative; }
 .sort-opt-check.on { border-color: var(--accent); background: var(--accent); }
 .sort-opt-check.on::after { content: ""; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid var(--accent-fg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+
+
+/* App-owned option menu: avoids the platform WebView select popup. */
+.select-menu { position: relative; display: block; width: 100%; min-width: 0; }
+.select-menu > summary { list-style: none; }
+.select-menu > summary::-webkit-details-marker { display: none; }
+.select-trigger {
+  position: relative; display: flex; align-items: center; width: 100%; min-height: 48px;
+  padding: 0 44px 0 14px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface-low); color: var(--fg); cursor: pointer; user-select: none;
+  font: inherit; text-align: start;
+}
+.select-trigger::after {
+  content: ""; position: absolute; inset-inline-end: 17px; top: 50%; width: 8px; height: 8px;
+  border-inline-end: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+  transform: translateY(-70%) rotate(45deg); transition: transform .16s ease;
+}
+.select-menu[open] .select-trigger { border-color: var(--accent); border-end-start-radius: 8px; border-end-end-radius: 8px; }
+.select-menu[open] .select-trigger::after { transform: translateY(-25%) rotate(225deg); }
+.select-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.select-menu.disabled .select-trigger { opacity: .55; cursor: not-allowed; }
+.select-options {
+  position: absolute; inset-inline: 0; top: calc(100% + 5px); z-index: 60;
+  display: flex; flex-direction: column; max-height: min(56vh, 420px);
+  overflow: auto; padding: 6px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--surface-high); box-shadow: 0 10px 28px rgba(0,0,0,.20);
+}
+.select-option {
+  display: flex; align-items: center; width: 100%; min-height: 44px; padding: 9px 12px;
+  border: 0; border-radius: 9px; background: transparent; color: var(--fg);
+  text-align: start; cursor: pointer; font: inherit;
+}
+.select-option:hover, .select-option:focus-visible { background: var(--surface-highest); outline: none; }
+.select-option.selected { background: var(--accent-container); color: var(--accent-on-container); font-weight: 600; }
+.hash-entry-actions { display: flex; justify-content: flex-start; margin-top: 8px; }
+.hash-entry-actions .btn { min-height: 36px; }
+
+.disclosure.select-open { position: relative; z-index: 8; overflow: visible; }
+.group.select-open { position: relative; z-index: 8; }
+
+.keybox-import { display: flex; flex-direction: column; gap: 18px; }
+.keybox-import .sheet-head { align-items: flex-start; margin-bottom: 0; }
+.keybox-import .sheet-head h2 { margin: 0; }
+.keybox-import .sheet-head p { margin: 4px 0 0; }
+.file-picker {
+  position: relative; display: flex; align-items: center; gap: 12px; min-height: 76px;
+  padding: 12px; border: 1px dashed var(--line); border-radius: 14px;
+  background: var(--surface-low); cursor: pointer;
+}
+.file-picker:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.file-picker-mark { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--accent-container); color: var(--accent-on-container); font-size: 25px; }
+.file-picker-copy { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 2px; }
+.file-picker-copy strong { font-size: 13px; font-weight: 650; }
+.file-picker-copy span { overflow-wrap: anywhere; }
+.file-picker-action { flex: none; color: var(--accent); font-size: 12px; font-weight: 650; }
+.file-picker-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+
+/* Profile-list quick access: target apps stays outside the editor drill-in. */
+
+
+/* Profile list hierarchy: compact context above the cards, with the count kept readable on phones. */
+.profile-panel-head { align-items: center; }
+.panel-heading-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.panel-subtitle { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.profile-empty { align-items: flex-start; gap: 14px; }
+.profile-empty p { margin: 0; }
+.profile-entry { overflow: hidden; border-radius: var(--radius-lg, 16px); transition: border-color .16s ease, transform .16s ease; }
+.profile-entry:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.profile-entry > .list-row { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
+.profile-entry > .list-row:active { background: var(--accent-weak); }
+.target-apps-card { border-top: 0; }
+.target-apps-manage { flex: none; min-width: 108px; }
+.scope-count { text-align: right; font-variant-numeric: tabular-nums; }
+.scope-empty { align-items: center; text-align: center; padding: 28px 18px; gap: 10px; }
+.scope-empty p { margin: 0; }
+.scope-empty-mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--chip); color: var(--muted); font-size: 25px; }
+
+.profile-entry > .list-row { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
+.target-apps-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 0; border-radius: 0 0 var(--radius-lg, 16px) var(--radius-lg, 16px); padding: 13px 14px; background: var(--card); }
+.target-apps-symbol { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 12px; background: var(--accent-weak); color: var(--accent); font-size: 24px; line-height: 1; }
+.target-apps-copy { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+.target-apps-copy strong { font-size: 13px; }
+.target-apps-copy .muted { line-height: 1.35; }
+.target-apps-manage { min-height: 40px; border-radius: 11px; }
+
+@media (max-width: 380px) {
+  .scope-ops-card { padding: 10px; }
+  .scope-ops-summary { flex-direction: column; gap: 0; }
+  .scope-filter-count { min-width: 18px; height: 18px; padding: 0 4px; }
+  .scope-filters .seg { gap: 4px; font-size: 12px; }
+  .scope-row { gap: 9px; padding: 9px; }
+  .scope-ico, .scope-ico-img, .scope-avatar { width: 36px; height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scope-row { transition: none; }
+}
+
+
+/* Home consolidates the profile workflow and the former System essentials. */
+.home-system-slot { display: flex; flex-direction: column; gap: 14px; }
+.home-device-head { margin-top: 4px; }
+.profile-update-slot:empty { display: none; }
+
+
+/* --- single-page layout -------------------------------------------------- */
+/* One page, clear section boundaries and compact vertical rhythm. */
+#screens { padding: 0; }
+.screen.home-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  max-width: var(--maxw);
+  min-height: 0;
+  margin: 0 auto;
+  padding: 10px 14px calc(24px + env(safe-area-inset-bottom));
+}
+.home-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+.home-section + .home-section {
+  margin-top: 13px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+.home-system-slot,
+.profile-update-slot,
+#profile-content,
+#keyboxes-content {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+.home-device-head { margin: 0; min-height: 34px; }
+.panel-head { min-height: 36px; }
+.panel-title { font-size: 18px; letter-spacing: -.02em; }
+.panel-subtitle { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.home-screen .card { padding: 12px; gap: 9px; }
+.home-screen .card h2 { font-size: 11px; letter-spacing: .045em; }
+.home-screen .list { gap: 7px; }
+.home-screen .list-row { min-height: 54px; padding: 10px 12px; }
+.home-screen .list-main { gap: 4px; }
+.home-screen .list-sub { font-size: 11px; }
+
+/* Target apps is a compact action row attached to its profile, not a second feature card. */
+.home-screen .target-apps-card {
+  min-height: 0;
+  gap: 9px;
+  padding: 8px 11px;
+}
+.home-screen .target-apps-symbol { width: 30px; height: 30px; border-radius: 9px; font-size: 19px; }
+.home-screen .target-apps-copy { gap: 1px; }
+.home-screen .target-apps-copy strong { font-size: 12px; }
+.home-screen .target-apps-copy .muted { font-size: 11px; }
+.home-screen .target-apps-manage { min-width: 76px; min-height: 36px; padding: 6px 11px; }
+
+/* Keybox library: one heading, one import action, one compact list. */
+.kb-panel-head { margin: 0; }
+.kb-panel-head .btn { min-height: 36px; }
+.kb-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.kb-list-head h2 { margin: 0; font-size: 13px; font-weight: 650; color: var(--muted); }
+.kb-list-head .kb-search { width: min(58%, 260px); min-height: 38px; padding: 7px 10px; font-size: 13px; }
+.kb-list-card { padding: 9px 12px !important; }
+.kb-list.kb-list-modern { padding: 0; }
+.kb-row-modern { gap: 8px; padding: 8px 0; }
+.kb-row-modern:first-child { padding-top: 0; }
+.kb-name-modern { gap: 8px; }
+.kb-file-icon { width: 32px; height: 32px; border-radius: 9px; }
+.kb-file-info { gap: 1px; }
+.kb-file { font-size: 13px; }
+.kb-file-meta { font-size: 10px; }
+.kb-actions { gap: 5px; }
+.kb-actions .btn { min-height: 34px; padding: 5px 9px; font-size: 11px; }
+.kb-empty { align-items: flex-start; text-align: left; padding: 13px; }
+.kb-empty-copy { display: flex; flex-direction: column; gap: 3px; }
+.kb-empty-copy strong { font-size: 13px; }
+.kb-empty-copy .muted { font-size: 12px; }
+
+/* Scope picker: keep the controls close to the app list and avoid oversized rows. */
+.drill-body { gap: 11px; padding: 12px; }
+.scope-heading-subtitle { font-size: 11px; }
+.scope-search { padding: 2px 0; }
+.scope-search-field { min-height: 42px; border-radius: 11px; }
+.scope-search-input { padding: 8px 3px; font-size: 14px; }
+.scope-sort-btn, .scope-clear-btn { width: 36px; height: 36px; }
+.scope-filters { top: 48px; padding: 3px 0 5px; gap: 4px; }
+.scope-filters .seg { min-height: 38px; padding: 5px 7px; }
+.scope-users .seg { min-height: 36px; }
+.scope-ops-card { padding: 9px; gap: 7px; border-radius: 11px; }
+.scope-ops-btns { gap: 5px; }
+.scope-bulk-btn { min-height: 36px; padding: 6px 5px; font-size: 11px; }
+.scope-list { gap: 4px; }
+.scope-row { min-height: 56px; padding: 7px 9px; gap: 9px; border-radius: 10px; }
+.scope-ico, .scope-ico-img, .scope-avatar { width: 34px; height: 34px; border-radius: 8px; }
+.scope-meta { gap: 2px; }
+.scope-name { font-size: 13px; }
+.scope-package { font-size: 10px; }
+.scope-empty { padding: 18px 14px; gap: 7px; }
+
+/* A single-page screen has no tab bar to reserve space for. */
+.bottomnav { display: none !important; }
+
+
+/* User-defined one-page sequence: health, RKP, profiles, keyboxes, display, harvest. */
+.feature-slot { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.home-screen > .home-section { margin-top: 0; padding-top: 0; border-top: 0; }
+.home-screen > .home-section + .home-section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.home-screen > .profile-update-slot { margin-top: 12px; }
+.harvest-disclosure { padding: 0 !important; overflow: hidden; }
+.harvest-summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 48px; padding: 12px; cursor: pointer; list-style: none;
+}
+.harvest-summary::-webkit-details-marker { display: none; }
+.harvest-summary::marker { content: ""; }
+.harvest-summary h2 { margin: 0; }
+.harvest-chevron {
+  flex: none; width: 9px; height: 9px; margin-inline-end: 3px;
+  border-inline-end: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg) translateY(-2px); transition: transform .16s ease;
+}
+.harvest-disclosure[open] .harvest-chevron { transform: rotate(225deg) translate(-2px, -1px); }
+.harvest-content { padding: 0 12px 12px; }
+.harvest-content > p { margin: 0; }
+.harvest-content .harvest-modes { margin-bottom: 10px; }
+.harvest-content .harvest-body { display: flex; flex-direction: column; gap: 12px; }
+
+
+/* Refined single-page typography: section titles should sit just above body text,
+   not dominate the interface. Keep hierarchy through weight and spacing instead. */
+.home-screen .panel-head { min-height: 30px; }
+.home-screen .panel-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -.015em;
+}
+.home-screen .panel-subtitle { margin-top: 2px; font-size: 11px; line-height: 1.35; }
+.home-screen .card h2,
+.home-screen .harvest-summary h2 {
+  font-size: 11.5px;
+  line-height: 1.35;
+  font-weight: 650;
+  letter-spacing: .035em;
+}
+.home-screen .card h3 { font-size: 13px; line-height: 1.35; }
+.home-screen .home-section + .home-section { margin-top: 10px; padding-top: 10px; }
+.home-screen .feature-slot,
+.home-screen #profile-content,
+.home-screen #keyboxes-content { gap: 8px; }
+
+/* Update notice is the only optional first-row element. It appears only when
+   there is a confirmed update and uses the same restrained type scale as the page. */
+.profile-update-slot:empty { display: none; }
+.home-screen > .profile-update-slot:not(:empty) { margin: 0 0 10px; }
+.update-card { gap: 10px; padding: 12px; border-color: var(--accent); }
+.update-hero { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.update-icon {
+  display: grid; place-items: center; flex: none; width: 36px; height: 36px;
+  border-radius: 10px; background: var(--accent-weak); color: var(--accent);
+}
+.update-icon svg { width: 20px; height: 20px; }
+.update-hero-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.update-eyebrow { color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .08em; }
+.home-screen .update-title { margin: 0; color: var(--fg); font-size: 14px; line-height: 1.25; font-weight: 650; letter-spacing: 0; text-transform: none; }
+.update-subtitle { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.35; }
+.update-installed { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 11px; }
+.update-installed-label { color: var(--muted); }
+.update-installed-value { font-size: 11px; }
+.update-release { display: flex; flex-direction: column; gap: 5px; }
+.update-release-top { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.update-release-name { margin: 0; font-size: 13px; font-weight: 650; }
+.update-state { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+.update-actions { gap: 8px; }
+.update-actions .btn { min-height: 36px; padding: 7px 13px; }
+.update-card .field-label { font-size: 12px; }
+.update-card .seg { min-height: 36px; font-size: 12px; }
+.update-card .disclosure-summary { font-size: 12px; }
+@media (max-width: 380px) {
+  .home-screen .panel-title { font-size: 14px; }
+  .update-card { padding: 10px; }
+}
+
+/* --- final home polish: action-first profile/keybox cards ---------------- */
+.home-screen .profile-list-card,
+.home-screen .kb-card {
+  padding: 10px;
+  gap: 10px;
+  border-radius: 14px;
+}
+.profile-card-head,
+.kb-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.profile-count { font-size: 11px; }
+.profile-card-head .btn,
+.kb-card-head .btn { min-height: 36px; padding: 6px 12px; }
+.profile-list { gap: 9px; }
+.profile-entry { border: 1px solid var(--line); border-radius: 12px; }
+.profile-entry > .list-row {
+  border: 0;
+  border-radius: 12px 12px 0 0;
+}
+.home-screen .target-apps-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 42px;
+  padding: 5px 9px 7px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 12px 12px;
+  background: var(--surface-low, var(--bg));
+}
+.home-screen .target-apps-copy {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.home-screen .target-apps-copy strong { font-size: 12px; white-space: nowrap; }
+.home-screen .target-apps-copy .muted { font-size: 10px; white-space: nowrap; }
+.home-screen .target-apps-manage {
+  flex: none;
+  min-width: 68px;
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 11px;
+}
+.profile-empty-state { padding: 3px 2px 2px; }
+.profile-empty-state p { margin: 0; font-size: 12px; line-height: 1.45; }
+
+/* Keyboxes are deliberately collapsed at first paint; the Import action stays available. */
+.kb-card-head { align-items: center; }
+.kb-card-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  min-height: 36px;
+  padding: 3px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.kb-card-title { font-size: 13px; font-weight: 650; }
+.kb-card-meta { font-size: 10px; }
+.kb-card-chevron {
+  width: 8px;
+  height: 8px;
+  margin-inline: 2px 5px;
+  border-inline-end: 1.7px solid var(--muted);
+  border-bottom: 1.7px solid var(--muted);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform .16s ease;
+}
+.kb-card-toggle[aria-expanded="true"] .kb-card-chevron { transform: rotate(225deg) translate(-1px, -1px); }
+.kb-card-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.kb-empty-inline { display: flex; flex-direction: column; gap: 3px; padding: 5px 2px 2px; }
+.kb-empty-inline strong { font-size: 12px; }
+.kb-empty-inline .muted { font-size: 11px; }
+.kb-card .kb-list { padding: 0; margin: 0; }
+.kb-card .kb-row-modern { padding: 8px 0; }
+.kb-card .kb-row-modern:first-child { padding-top: 2px; }
+.kb-card .kb-row-modern:last-child { padding-bottom: 1px; }
+.kb-card .kb-name-modern { min-width: 0; }
+.kb-card .kb-actions .btn { min-height: 32px; }
+
+/* RKP is a compact control group, not a second page heading. */
+.rkp-section { gap: 8px; }
+.rkp-card { gap: 9px; padding: 11px; }
+.rkp-card .toggle-field { padding: 0; }
+.rkp-card .field-label { font-size: 12px; }
+.rkp-card .banner { padding: 8px 10px; font-size: 11px; }
+
+/* Daemon health: one concise verdict, then three evenly sized status cells. */
+.health-card { gap: 10px; padding: 11px; }
+.health-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.health-card-head h2 { font-size: 11px; }
+.health-overall { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.health-overall .dot { width: 7px; height: 7px; }
+.health-overall.ok { color: var(--ok); }
+.health-overall.warn, .health-overall.pending { color: var(--warn); }
+.health-overall.off { color: var(--danger); }
+.health-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.health-stat { display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-low, var(--bg)); }
+.health-stat-label { color: var(--muted); font-size: 9px; font-weight: 650; }
+.health-stat-value { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font-size: 10px; font-weight: 650; overflow-wrap: anywhere; }
+.health-stat-value .dot { width: 7px; height: 7px; }
+.health-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; }
+.health-meta .muted { font-size: 9px; }
+
+/* Profile-name prompt: keep the field and actions in separate rows even on narrow WebViews
+   and while the software keyboard reduces the available viewport. */
+.overlay-modal { padding: 14px; }
+.modal {
+  width: min(100%, 380px);
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
+  padding: 18px;
+  border-radius: 16px;
+}
+.modal > div { width: 100%; min-width: 0; }
+.modal > .input { display: block; width: 100%; min-width: 0; margin: 0; }
+.modal-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; padding-top: 4px; }
+.modal-actions .btn { width: 100%; min-width: 0; min-height: 42px; }
+
+/* Scope / Target apps: clearer hierarchy without changing selection behavior or data flow. */
+.scope-head { min-height: 54px; padding: 8px 12px; }
+.scope-head .drill-title { font-size: 16px; line-height: 1.25; }
+.scope-heading-subtitle { margin: 2px 0 0; }
+.scope-search-field { background: var(--surface-low, var(--bg)); border-color: var(--line); border-radius: 12px; }
+.scope-filters { padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.scope-filters .seg { border-radius: 9px; }
+.scope-ops-card { padding: 10px; border-radius: 12px; background: var(--card); }
+.scope-ops-top { min-height: 26px; }
+.scope-ops-summary strong { font-size: 12px; }
+.scope-count-badge { padding: 4px 8px; font-size: 10px; }
+.scope-bulk-btn { border-radius: 9px; }
+.scope-list { gap: 6px; }
+.scope-row { min-height: 58px; padding: 8px 10px; border-radius: 11px; }
+.scope-name { font-size: 13px; }
+.scope-package { font-size: 10px; }
+.scope-pinned { padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.scope-section-title { font-size: 10px; }
+
+@media (max-width: 380px) {
+  .health-stats { gap: 5px; }
+  .health-stat { padding: 7px 6px; }
+  .health-stat-value { font-size: 9px; }
+  .home-screen .target-apps-copy { gap: 5px; }
+  .home-screen .target-apps-copy .muted { font-size: 9px; }
+  .home-screen .target-apps-manage { min-width: 62px; }
+  .kb-card-meta { display: none; }
+}
+
+/* --- understated system cards ----------------------------------------- */
+.update-card-minimal {
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: 13px;
+  border-color: var(--line);
+}
+.update-minimal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.update-minimal-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.update-minimal-title { font-size: 13px; line-height: 1.3; font-weight: 650; }
+.update-minimal-version { color: var(--muted); font-size: 10px; }
+.update-minimal-name { color: var(--muted); font-size: 11px; line-height: 1.35; }
+.update-install-btn { flex: none; min-height: 35px; padding: 6px 13px; font-size: 12px; }
+.update-details { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; }
+.update-flash-note { margin: 0; }
+
+.health-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 13px;
+}
+.health-line-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.health-line-head > strong { font-size: 13px; font-weight: 650; }
+.health-state { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 650; white-space: nowrap; }
+.health-state.ok { color: var(--ok); }
+.health-state.warn, .health-state.pending { color: var(--warn); }
+.health-state.off { color: var(--danger); }
+.health-state .dot { width: 7px; height: 7px; }
+.health-wait { margin: 0; }
+.health-lines { display: flex; flex-direction: column; gap: 0; }
+.health-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+  border-top: 1px solid var(--line);
+}
+.health-line-label { color: var(--muted); font-size: 11px; }
+.health-line-value { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; font-weight: 600; text-align: right; }
+.health-line-value .dot { width: 6px; height: 6px; }
+.health-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.health-foot .muted { font-size: 10px; }
+
+/* Display settings stay out of the way until opened. */
+.display-disclosure { padding: 0 !important; overflow: hidden; border-radius: 13px; }
+.display-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+.display-summary::-webkit-details-marker { display: none; }
+.display-summary-title { font-size: 12px; font-weight: 650; }
+.display-chevron, .scope-pinned-chevron {
+  width: 8px; height: 8px; flex: none;
+  border-inline-end: 1.7px solid var(--muted);
+  border-bottom: 1.7px solid var(--muted);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform .16s ease;
+}
+.display-disclosure[open] .display-chevron,
+.scope-pinned[open] .scope-pinned-chevron { transform: rotate(225deg) translate(-1px, -1px); }
+.display-content { padding: 0 12px 12px; }
+.display-content .toggle-row { margin: 0; padding-top: 9px; border-top: 1px solid var(--line); }
+
+/* Target apps: the controls scroll away naturally; only the app rows remain as the user moves
+   down the list. Nothing is sticky, so rows cannot slide underneath the search/filter area. */
+.scope-search, .scope-filters, .scope-users {
+  position: static !important;
+  top: auto !important;
+  z-index: auto !important;
+  background: transparent;
+}
+.scope-search { padding: 0; }
+.scope-filters { padding: 0; }
+.scope-users { overflow: visible; }
+.scope-list { display: flex; flex-direction: column; gap: 8px; }
+.scope-row {
+  min-height: 64px;
+  padding: 10px 12px;
+  gap: 11px;
+  border-radius: 15px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(0,0,0,.035);
+}
+.scope-row.selected { border-color: var(--accent); background: var(--accent-weak); }
+.scope-row.required { cursor: default; }
+.scope-row.required .scope-check { border-color: var(--accent); background: var(--accent); }
+.scope-row.required .scope-check::after {
+  content: ""; position: absolute; left: 7px; top: 3px; width: 6px; height: 11px;
+  border: solid var(--accent-fg); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.scope-ico, .scope-ico-img, .scope-avatar { width: 40px; height: 40px; border-radius: 12px; }
+.scope-meta { gap: 0; }
+.scope-label { align-items: center; gap: 7px; }
+.scope-name { font-size: 13px; line-height: 1.35; font-weight: 620; overflow-wrap: anywhere; }
+.scope-package { display: none !important; }
+.scope-required-pill { color: var(--accent); background: var(--accent-weak); font-size: 9px; padding: 2px 7px; }
+.scope-check { width: 22px; height: 22px; border-radius: 7px; }
+
+.scope-pinned {
+  display: block;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--card);
+  overflow: hidden;
+}
+.scope-pinned-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 9px 11px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--fg);
+  font-size: 11px;
+  font-weight: 650;
+}
+.scope-pinned-summary::-webkit-details-marker { display: none; }
+.scope-pinned-count { color: var(--muted); font-size: 10px; font-weight: 600; }
+.scope-pinned-chevron { margin-inline-start: auto; }
+.scope-pinned-list { display: flex; flex-direction: column; gap: 6px; padding: 0 9px 9px; }
+.scope-unavailable-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-low, var(--bg));
+}
+.scope-unavailable-name { flex: 1; min-width: 0; font-size: 11px; font-weight: 600; }
+.scope-unavailable-state { color: var(--muted); font-size: 9px; white-space: nowrap; }
+.scope-required-tag { color: var(--accent); font-size: 9px; font-weight: 700; white-space: nowrap; }
+.scope-unavailable-remove { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 10px; padding: 4px 5px; }
+.scope-unavailable-remove:active { color: var(--danger); }
+
+@media (max-width: 380px) {
+  .health-line { min-height: 28px; }
+  .scope-row { min-height: 60px; padding: 9px 10px; gap: 9px; }
+  .scope-ico, .scope-ico-img, .scope-avatar { width: 37px; height: 37px; }
+  .scope-unavailable-state { font-size: 8px; }
+}
+
+/* Config backup: secondary utility at the end of Home, collapsed until requested. */
+.config-backup-card { padding: 0 !important; overflow: hidden; border-radius: 13px; }
+.config-backup-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 10px 13px; cursor: pointer; list-style: none; }
+.config-backup-summary::-webkit-details-marker { display: none; }
+.config-backup-title { font-size: 13px; font-weight: 600; }
+.config-backup-help { margin: 0; padding: 0 13px 10px; font-size: 11px; }
+.config-backup-actions { display: flex; gap: 8px; padding: 0 13px 13px; }
+.config-backup-actions .btn { flex: 1; min-width: 0; }
+.config-backup-file { display: none !important; }
+.health-card { gap: 9px; }
+.health-line-head { padding-bottom: 3px; }
+.health-lines { display: grid; grid-template-columns: minmax(0, 1fr); }
+.health-line { display: grid; grid-template-columns: minmax(88px, 1fr) minmax(0, 1fr); align-items: center; column-gap: 14px; }
+.health-line-value { justify-self: end; }
+
+.topbar-controls { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; min-width: 0; }
+.topbar-controls .language-picker { margin-inline-start: 0; }
+@media (max-width: 340px) {
+  .topbar-title { font-size: 15px; }
+  .topbar-controls { gap: 4px; }
+  .topbar-controls .language-trigger { max-width: 100px; padding-inline: 7px; gap: 5px; }
+}
+
+
+/* Daemon health: values share one left-aligned column; no decorative status dots. */
+.health-card { gap: 7px; padding: 12px 14px; }
+.health-line-head { min-height: 24px; padding-bottom: 2px; }
+.health-line-head > strong { font-size: 12px; font-weight: 650; }
+.health-state { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0; font-size: 10px; font-weight: 650; }
+.health-lines { display: grid; grid-template-columns: minmax(0, 1fr); }
+.health-line { display: grid; grid-template-columns: minmax(100px, 112px) minmax(0, 1fr); align-items: center; justify-content: initial; column-gap: 12px; min-height: 29px; }
+.health-line-label { font-size: 11px; }
+.health-line-value { justify-self: start; min-width: 0; text-align: start; font-size: 11px; font-weight: 600; overflow-wrap: anywhere; }
+.health-line-value .dot, .health-state .dot { display: none !important; }
+.health-foot { justify-content: flex-start; gap: 18px; padding-top: 2px; }
+.health-foot .muted { font-size: 10px; }
+@media (max-width: 360px) { .health-line { grid-template-columns: minmax(92px, 104px) minmax(0, 1fr); column-gap: 9px; } }
+
+/* Compact icon-only theme and language controls. */
+.icon-trigger { display: inline-grid; place-items: center; width: 36px; height: 36px; min-width: 36px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-low); color: var(--fg); cursor: pointer; }
+.icon-trigger:active { background: var(--surface-high); }
+.icon-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.icon-trigger svg { display: block; }
+.language-trigger { max-width: none; gap: 0; padding: 0; }
+.language-trigger #language-current, .language-chevron { display: none !important; }
+.topbar-controls { gap: 7px; }
+.theme-icon-trigger { flex: none; }
+@media (max-width: 340px) { .topbar-controls { gap: 5px; } .icon-trigger { width: 34px; height: 34px; min-width: 34px; } }
+
+/* Long app inventories are inserted progressively and kept cheap to paint while scrolling. */
+.scope-row { content-visibility: auto; contain-intrinsic-size: 58px; }
+
+
+/* Compact add-profile action: available on demand, not a permanent oversized CTA. */
+.add-profile-disclosure { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface-low, var(--bg)); }
+.add-profile-summary { display: flex; align-items: center; gap: 8px; min-height: 39px; padding: 7px 10px; cursor: pointer; list-style: none; font-size: 12px; font-weight: 600; }
+.add-profile-summary::-webkit-details-marker { display: none; }
+.add-profile-mark { display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; background: var(--accent-weak); color: var(--accent); font-size: 17px; line-height: 1; }
+.add-profile-chevron, .kb-card-chevron { margin-inline-start: auto; }
+.add-profile-chevron::before { content: ""; display: block; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); transition: transform .16s ease; }
+.add-profile-disclosure[open] .add-profile-chevron::before { transform: rotate(225deg); }
+.add-profile-content { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 10px 10px; }
+.add-profile-content .muted { min-width: 0; line-height: 1.35; }
+.add-profile-content .btn { flex: none; min-height: 32px; padding: 5px 10px; }
+
+/* Profile cards: draw one uninterrupted outline above both child surfaces.
+   Avoid Android WebView border clipping at nested rounded/overflow edges. */
+.home-screen .profile-list-card { border-radius: 15px; padding: 10px; }
+.profile-list {
+  gap: 10px;
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
+}
+.profile-entry {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  width: 100%;
+  overflow: visible;
+  border: 0;
+  border-radius: 14px;
+  background: var(--card);
+}
+.profile-entry::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 1px solid var(--line);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.profile-entry > .list-row {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 14px 14px 0 0;
+  background: transparent;
+}
+.profile-entry > .list-row:active { background: var(--surface-high, var(--surface-low)); }
+.profile-entry .list-main, .profile-entry .list-head { min-width: 0; }
+.profile-entry .list-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-screen .target-apps-card {
+  position: relative;
+  z-index: 1;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 14px 14px;
+  background: var(--surface-low, var(--card));
+}
+.home-screen .target-apps-copy { white-space: nowrap; }
+
+/* Health values occupy the full second column and share one clean starting edge. */
+.health-card { width: 100%; box-sizing: border-box; }
+.health-lines { width: 100%; }
+.health-line { width: 100%; grid-template-columns: minmax(96px, 30%) minmax(0, 1fr); }
+.health-line-value { width: 100%; justify-self: stretch; text-align: left; }
+.health-foot { width: 100%; box-sizing: border-box; }
+
+/* Keybox validity badges are compact, factual outputs of the existing inspector. */
+.keybox-validity { display: inline-flex; align-items: center; width: fit-content; max-width: 100%; margin-top: 3px; padding: 2px 7px; border: 1px solid var(--line); border-radius: 999px; font-size: 10px; line-height: 1.35; font-weight: 650; }
+.keybox-validity--valid { color: var(--ok); border-color: currentColor; }
+.keybox-validity--revoked, .keybox-validity--invalid { color: var(--danger); border-color: currentColor; }
+.keybox-validity--expired { color: var(--warn); border-color: currentColor; }
+.keybox-validity--unknown, .keybox-validity--checking, .keybox-validity--unchecked { color: var(--muted); }
+
+/* Profile routing guidance: make the required target-app selection explicit before Save. */
+.profile-scope-guidance {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface-low, var(--bg));
+}
+.profile-scope-guidance-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.profile-scope-guidance-copy > strong { font-size: 12px; font-weight: 650; }
+.profile-scope-guidance-copy .muted { line-height: 1.4; }
+.profile-scope-count { color: var(--ok); font-size: 10px; font-weight: 650; }
+.profile-scope-count.is-empty { color: var(--warn); }
+.profile-scope-guidance .btn { min-height: 34px; white-space: nowrap; }
+.profile-scope-error { grid-column: 1 / -1; margin-top: -2px; }
+
+/* Keep the profile marker semantic but visually quiet; the name matches Target apps text. */
+.profile-name-line { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; }
+.profile-entry .list-title { font-size: 12px; font-weight: 650; }
+.profile-kind { flex: none; color: var(--muted); font-size: 10px; font-weight: 500; }
+.profile-name-wrap { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; }
+.drill-title-input { font-size: 12px; font-weight: 650; }
+.profile-name-suffix { color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
+
+/* System Dashboard tables use one shared left edge and compact, readable columns. */
+.system-dashboard { display: flex; flex-direction: column; gap: 10px; }
+.dashboard-table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 11px; }
+.dashboard-table { width: 100%; min-width: 0; border-collapse: collapse; table-layout: fixed; }
+.dashboard-table th, .dashboard-table td { padding: 8px 7px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; font-size: 10px; line-height: 1.35; overflow-wrap: anywhere; }
+.dashboard-table thead th { color: var(--muted); font-size: 9px; font-weight: 650; background: var(--surface-low, var(--bg)); }
+.dashboard-table th:first-child { width: 27%; }
+.dashboard-table th:nth-child(2) { width: 22%; }
+.dashboard-table th:nth-child(3) { width: 51%; }
+.dashboard-table tbody th { font-weight: 600; }
+.dashboard-table tbody tr:last-child th, .dashboard-table tbody tr:last-child td { border-bottom: 0; }
+.dashboard-detail { color: var(--muted); }
+.dashboard-subhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
+.dashboard-subhead strong { font-size: 11px; font-weight: 650; }
+.dashboard-subhead .muted { font-size: 9px; }
+.keybox-dashboard-table th:first-child { width: 32%; }
+.keybox-dashboard-table th:nth-child(2) { width: 23%; }
+.keybox-dashboard-table th:nth-child(3) { width: 45%; }
+.keybox-dashboard-table .keybox-validity { margin: 0; font-size: 9px; padding: 2px 5px; white-space: nowrap; }
+.dashboard-empty { color: var(--muted); text-align: left !important; padding: 11px !important; }
+.dashboard-error { margin-top: 0; }
+
+/* Keep destructive and neutral keybox actions on the same visual footprint. */
+.kb-actions .btn { width: 76px; min-width: 76px; justify-content: center; box-sizing: border-box; }
+
+/* The language glyph itself is centered inside its circular hit target. */
+.language-trigger { display: grid; place-items: center; }
+.language-trigger #language-icon { display: grid; place-items: center; width: 100%; height: 100%; line-height: 0; }
+.language-trigger #language-icon svg { display: block; margin: 0; }
+
+@media (max-width: 380px) {
+  .profile-scope-guidance { grid-template-columns: minmax(0, 1fr); }
+  .profile-scope-guidance .btn { justify-self: start; }
+  .dashboard-table th, .dashboard-table td { padding: 7px 5px; font-size: 9px; }
+  .dashboard-table thead th { font-size: 8px; }
+  .keybox-dashboard-table th:first-child { width: 29%; }
+  .keybox-dashboard-table th:nth-child(2) { width: 25%; }
+  .keybox-dashboard-table th:nth-child(3) { width: 46%; }
+}
+
+
+/* --- restrained dashboard + app picker refresh ------------------------- */
+/* Keep the system overview factual and easy to scan: plain rows, aligned values,
+   and no decorative tiles or repeated status indicators. */
+.system-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 13px;
+}
+.dashboard-heading,
+.dashboard-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.dashboard-heading > strong {
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 650;
+}
+.dashboard-overall {
+  flex: none;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.dashboard-overall.ok { color: var(--ok); }
+.dashboard-overall.warn,
+.dashboard-overall.pending { color: var(--warn); }
+.dashboard-overall.off { color: var(--danger); }
+.dashboard-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.dashboard-section-title {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.3;
+  font-weight: 650;
+  letter-spacing: .035em;
+  text-transform: uppercase;
+}
+.dashboard-section-heading { min-height: 20px; }
+.dashboard-section-count {
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.dashboard-service-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dashboard-service-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.dashboard-service-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.dashboard-service-copy > strong {
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.dashboard-service-detail {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.dashboard-service-value {
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 650;
+  text-align: right;
+  white-space: nowrap;
+}
+.dashboard-service-value.is-off { color: var(--danger); }
+.dashboard-service-value.is-pending { color: var(--muted); }
+.dashboard-keybox-section {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.dashboard-keybox-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dashboard-keybox-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.dashboard-keybox-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.dashboard-keybox-name {
+  min-width: 0;
+  color: var(--fg);
+  font-size: 11px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dashboard-keybox-top .keybox-validity {
+  flex: none;
+  margin: 0;
+  padding: 1px 6px;
+  font-size: 9px;
+}
+.dashboard-keybox-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.dashboard-keybox-facts > span {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.dashboard-fact-label {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.2;
+}
+.dashboard-keybox-facts strong {
+  color: var(--fg);
+  font-size: 10px;
+  line-height: 1.3;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.dashboard-empty,
+.dashboard-error-text {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.dashboard-error-text {
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+  color: var(--danger);
+}
+
+/* App picker: a single natural scroll surface. Search and filters move with the list;
+   each installed app gets a quiet rounded row and a circular selection control. */
+.scope-search,
+.scope-filters,
+.scope-users {
+  position: static !important;
+  top: auto !important;
+  z-index: auto !important;
+  background: transparent;
+}
+.scope-search { padding: 0; }
+.scope-search-field {
+  min-height: 46px;
+  border-radius: 13px;
+  background: var(--card);
+  box-shadow: none;
+}
+.scope-filters {
+  display: flex;
+  gap: 5px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--card);
+}
+.scope-filters .seg {
+  min-height: 38px;
+  border-radius: 9px;
+  padding: 6px 9px;
+}
+.scope-users { gap: 5px; overflow: visible; }
+.scope-users .seg {
+  min-height: 35px;
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+.scope-list { display: flex; flex-direction: column; gap: 7px; }
+.scope-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 66px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(0,0,0,.035);
+  transition: border-color .14s ease, background-color .14s ease, transform .12s ease;
+}
+.scope-row.selected {
+  border-color: var(--accent);
+  background: var(--card);
+}
+.scope-row.claimed { opacity: .48; }
+.scope-ico,
+.scope-ico-img,
+.scope-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+.scope-ico-img { object-fit: cover; }
+.scope-avatar { font-size: 16px; }
+.scope-meta { gap: 3px; }
+.scope-label { gap: 6px; }
+.scope-name {
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 600;
+  overflow-wrap: normal;
+}
+.scope-check {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.6px solid var(--muted);
+  background: transparent;
+  position: relative;
+}
+.scope-row.selected .scope-check,
+.scope-check.on,
+.scope-row.required .scope-check {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.scope-row.selected .scope-check::after,
+.scope-check.on::after,
+.scope-row.required .scope-check::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 3px;
+  width: 6px;
+  height: 11px;
+  border: solid var(--accent-fg);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.scope-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.scope-row:not(:disabled):active { transform: scale(.995); }
+@media (max-width: 380px) {
+  .system-dashboard { padding: 11px; gap: 11px; }
+  .dashboard-keybox-facts { gap: 4px; }
+  .dashboard-keybox-facts strong { font-size: 9px; }
+  .scope-row { min-height: 62px; padding: 9px 10px; gap: 10px; }
+  .scope-ico, .scope-ico-img, .scope-avatar { width: 39px; height: 39px; }
+}
+
+/* System dashboard: a quiet, collapsed-by-default overview. The summary stays
+   compact; operational details appear only when the user asks to inspect them. */
+.system-dashboard {
+  display: block;
+  padding: 0 !important;
+  overflow: hidden;
+  border-radius: var(--radius-lg, 16px);
+}
+.system-dashboard > .dashboard-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 10px 13px;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.system-dashboard > .dashboard-summary::-webkit-details-marker { display: none; }
+.system-dashboard > .dashboard-summary::marker { content: ""; }
+.dashboard-summary-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  color: var(--accent);
+  background: var(--surface-low, var(--bg));
+  border: 1px solid var(--line);
+}
+.dashboard-summary-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dashboard-summary-copy > strong {
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 1.25;
+  font-weight: 650;
+}
+.dashboard-summary-copy > span {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.25;
+}
+.dashboard-overall {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-low, var(--bg));
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.dashboard-overall.ok { color: var(--ok); }
+.dashboard-overall.warn,
+.dashboard-overall.pending { color: var(--warn); }
+.dashboard-overall.off { color: var(--danger); }
+.dashboard-chevron {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  margin: 0 2px 3px 1px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg);
+  transition: transform .18s ease, margin .18s ease;
+}
+.system-dashboard[open] > .dashboard-summary {
+  border-bottom: 1px solid var(--line);
+}
+.system-dashboard[open] .dashboard-chevron {
+  margin-bottom: -3px;
+  transform: rotate(225deg);
+}
+.dashboard-content {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 12px 13px 13px;
+}
+.dashboard-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.dashboard-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 17px;
+  gap: 8px;
+}
+.dashboard-section-heading > strong {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: .065em;
+  text-transform: uppercase;
+}
+.dashboard-section-count {
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.dashboard-service-list,
+.dashboard-keybox-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dashboard-service-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 43px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.dashboard-service-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dashboard-service-copy > strong {
+  color: var(--fg);
+  font-size: 11px;
+  line-height: 1.25;
+  font-weight: 600;
+}
+.dashboard-service-detail {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.dashboard-service-value {
+  color: var(--fg);
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 650;
+  text-align: right;
+  white-space: nowrap;
+}
+.dashboard-service-value.is-ok { color: var(--ok); }
+.dashboard-service-value.is-off { color: var(--danger); }
+.dashboard-service-value.is-pending { color: var(--muted); }
+.dashboard-keybox-section {
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+.dashboard-keybox-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.dashboard-keybox-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  min-width: 0;
+}
+.dashboard-keybox-name {
+  min-width: 0;
+  color: var(--fg);
+  font-size: 10px;
+  line-height: 1.3;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dashboard-keybox-top .keybox-validity {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 3px 7px;
+  font-size: 9px;
+  line-height: 1.15;
+}
+.dashboard-keybox-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 14px;
+}
+.dashboard-keybox-fact {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+.dashboard-fact-label {
+  color: var(--muted);
+  font-size: 9px;
+}
+.dashboard-keybox-facts strong {
+  color: var(--fg);
+  font-size: 9px;
+  line-height: 1.3;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.dashboard-keybox-note,
+.dashboard-empty,
+.dashboard-error-text {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.4;
+}
+.dashboard-error-text {
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+  color: var(--danger);
+}
+@media (max-width: 380px) {
+  .system-dashboard > .dashboard-summary { gap: 8px; padding-inline: 10px; }
+  .dashboard-summary-icon { flex-basis: 31px; width: 31px; height: 31px; }
+  .dashboard-summary-copy > strong { font-size: 11px; }
+  .dashboard-overall { padding: 4px 6px; font-size: 9px; }
+  .dashboard-content { padding-inline: 11px; }
+}
+
+
+/* Focused keybox-status layout: filename, expiry and verdict only. */
+.dashboard-keybox-table {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-low);
+}
+.dashboard-keybox-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(76px, .85fr);
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 7px 9px;
+  text-align: center;
+  border-top: 1px solid var(--line);
+}
+.dashboard-keybox-row:first-child { border-top: 0; }
+.dashboard-keybox-header {
+  min-height: 32px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+}
+.dashboard-keybox-row:not(.dashboard-keybox-header) {
+  color: var(--fg);
+  font-size: 11px;
+}
+.dashboard-keybox-file,
+.dashboard-keybox-expiry {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.dashboard-keybox-file { font-weight: 550; }
+.dashboard-keybox-expiry { color: var(--muted); }
+.dashboard-keybox-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 58px;
+  max-width: 100%;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1.15;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.dashboard-keybox-status--valid { color: var(--ok); border-color: var(--ok); }
+.dashboard-keybox-status--revoked,
+.dashboard-keybox-status--invalid { color: var(--danger); border-color: var(--danger); }
+.dashboard-keybox-status--expired { color: var(--warn); border-color: var(--warn); }
+.dashboard-keybox-status--unknown,
+.dashboard-keybox-status--checking { color: var(--muted); }
+@media (max-width: 360px) {
+  .dashboard-keybox-row {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, .95fr) minmax(70px, .8fr);
+    gap: 4px;
+    padding-inline: 6px;
+  }
+}
+
+
+/* Keybox inventory uses the full available width: filename gets the flexible lead column. */
+.dashboard-keybox-row {
+  grid-template-columns: minmax(0, 1.7fr) minmax(78px, .9fr) minmax(74px, .8fr);
+  gap: 10px;
+  padding-inline: 13px;
+}
+.dashboard-keybox-row > :first-child {
+  text-align: left;
+  justify-self: stretch;
+}
+.dashboard-keybox-row > :nth-child(2),
+.dashboard-keybox-row > :nth-child(3) {
+  text-align: center;
+  justify-self: stretch;
+}
+.dashboard-keybox-file {
+  overflow-wrap: anywhere;
+}
+
+/* Keep the native file input visible and directly tappable in Android WebView. */
+.keybox-import .file-picker {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 12px;
+}
+.keybox-import .file-picker-input {
+  position: static;
+  grid-column: 1 / -1;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  padding: 9px;
+  opacity: 1;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface, transparent);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+}
+.keybox-import .file-picker-input::file-selector-button {
+  margin-inline-end: 10px;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--accent-container);
+  color: var(--accent-on-container);
+  font: inherit;
+  font-weight: 650;
+}
+@media (max-width: 360px) {
+  .dashboard-keybox-row {
+    grid-template-columns: minmax(0, 1.45fr) minmax(72px, .85fr) minmax(68px, .8fr);
+    gap: 6px;
+    padding-inline: 9px;
+  }
+}
+
+
+/* Profile cards: use a single padded shell instead of a pseudo-element outline.
+   Android System WebView can paint the overlay border above only parts of child rows. */
+.home-screen .profile-entry {
+  position: relative;
+  isolation: auto;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 1px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 14px;
+  background: var(--line);
+}
+.home-screen .profile-entry::after { content: none !important; display: none !important; }
+.home-screen .profile-entry > .list-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 13px 13px 0 0;
+  background: var(--card);
+}
+.home-screen .profile-entry > .list-row:active { background: var(--surface-high, var(--surface-low)); }
+.home-screen .profile-entry > .target-apps-card {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 13px 13px;
+  background: var(--card);
+}
+
+/* Definitive profile-card border fix.
+   Earlier overrides mixed a pseudo-outline, a 1px padded background shell, and
+   independently rounded child surfaces. Android WebView could paint those as
+   disconnected edge segments. Use one real border on the parent and let the
+   two rows remain borderless surfaces inside it. */
+.home-screen .profile-entry {
+  display: block !important;
+  position: relative !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 14px !important;
+  background: var(--card) !important;
+  box-shadow: none !important;
+}
+.home-screen .profile-entry::before,
+.home-screen .profile-entry::after {
+  content: none !important;
+  display: none !important;
+}
+.home-screen .profile-entry > .list-row {
+  display: flex !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 60px;
+  margin: 0 !important;
+  padding: 14px 16px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+.home-screen .profile-entry > .list-row:active {
+  background: var(--surface-high, var(--surface-low)) !important;
+}
+.home-screen .profile-entry > .target-apps-card {
+  display: flex !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 48px;
+  margin: 0 !important;
+  padding: 5px 12px 6px !important;
+  border: 0 !important;
+  border-top: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+
+/* Profile card border: avoid Android WebView clipping of CSS borders on nested
+   overflow/rounded surfaces. Draw the outline as a parent shadow instead. */
+.home-screen .profile-list { overflow: visible !important; }
+.home-screen .profile-entry {
+  display: block !important;
+  position: relative !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  margin: 1px 0 2px !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  border: 0 !important;
+  border-radius: 14px !important;
+  background: var(--card) !important;
+  box-shadow: 0 0 0 1px var(--line) !important;
+  outline: 0 !important;
+  transform: none !important;
+  transition: none !important;
+}
+.home-screen .profile-entry::before,
+.home-screen .profile-entry::after { content: none !important; display: none !important; }
+.home-screen .profile-entry > .list-row {
+  display: flex !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 60px !important;
+  margin: 0 !important;
+  padding: 14px 16px !important;
+  border: 0 !important;
+  border-radius: 14px 14px 0 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.home-screen .profile-entry > .list-row:active { background: var(--surface-high, var(--surface-low)) !important; }
+.home-screen .profile-entry > .target-apps-card {
+  display: flex !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 48px !important;
+  margin: 0 !important;
+  padding: 5px 12px 6px !important;
+  border: 0 !important;
+  border-top: 1px solid var(--line) !important;
+  border-radius: 0 0 14px 14px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}

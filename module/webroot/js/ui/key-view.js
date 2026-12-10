@@ -27,6 +27,21 @@
 
 import { el, clear } from "./dom.js";
 
+const KEY_ICON_PATH = "M7 14a5 5 0 1 1 4.9-6H22v4h-2v3h-3v-3h-5.1A5 5 0 0 1 7 14zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z";
+function keyIcon() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "22");
+  svg.setAttribute("height", "22");
+  svg.setAttribute("fill", "currentColor");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", KEY_ICON_PATH);
+  svg.appendChild(path);
+  return svg;
+}
+
 export function renderKeys(mount, state, handler) {
   // Capture filter-box focus before the teardown so a keystroke re-render doesn't drop the caret.
   const active = document.activeElement;
@@ -55,7 +70,10 @@ export function renderKeys(mount, state, handler) {
   // the Delete-selected action is a separate bar, so selecting keys can't shift the toggle.
   const scopeSlot = el("div", { class: "panel-actions" });
   mount.appendChild(el("div", { class: "panel-head" }, [
-    el("h1", { class: "panel-title", text: "Stored keys" }),
+    el("div", { class: "key-heading" }, [
+      el("h1", { class: "panel-title", text: "Stored keys" }),
+      el("span", { class: "key-heading-note muted small", text: keys.length ? keys.length + (keys.length === 1 ? " key" : " keys") : "Keystore inventory" }),
+    ]),
     scopeSlot,
   ]));
 
@@ -111,7 +129,7 @@ export function renderKeys(mount, state, handler) {
   const vendingUntouched = keys.filter(isUntouchedVendingSignKey);
   if (vendingUntouched.length) {
     mount.appendChild(el("div", { class: "card" }, [el("div", { class: "banner warn" }, [
-      el("div", { text: "Play Integrity may be outside TEESimulator's control." }),
+      el("div", { text: "Play Integrity may be outside MeowSimulator's control." }),
       el("div", { class: "muted small", text:
         "The Play Integrity key (com.android.vending, integrity.api.key.alias) is untouched, so it roots " +
         "in the real TEE and Play Integrity can attest through it, bypassing the keybox. Switch to All and " +
@@ -163,6 +181,7 @@ export function renderKeys(mount, state, handler) {
     const check = el("input", { type: "checkbox", checked, onchange: () => handler("toggle", k.id) });
     list.appendChild(el("li", { class: "keyrow" + (checked ? " selected" : "") }, [
       el("label", { class: "keycheck" }, [check]),
+      el("span", { class: "key-row-icon", "aria-hidden": "true" }, [keyIcon()]),
       el("div", { class: "keymeta" }, [
         el("div", { class: "keyalias" }, [
           el("span", { class: "mono", text: k.alias || "(no alias)" }),
@@ -186,7 +205,7 @@ export function renderKeys(mount, state, handler) {
 function searchCard(filter, shown, menuOpen, handler) {
   const filterInput = el("input", {
     id: "keyfilter", class: "filter-input", type: "text", value: filter,
-    placeholder: "Filter — text, or tap a badge (class: app: purpose:)",
+    placeholder: "Search aliases, apps, algorithms or purposes",
     autocapitalize: "off", autocorrect: "off", spellcheck: "false",
     oninput: (e) => handler("filter", e.target.value),
   });

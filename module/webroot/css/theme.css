@@ -63,7 +63,7 @@
 /* A component may set display on an element that also carries [hidden] (e.g. the
  * flex .screen panels app.js toggles). Keep [hidden] authoritative so a hidden
  * panel truly collapses — this is also what makes offsetParent null there, which
- * is how the status/logs pollers self-pause when their panel is off screen. */
+ * keeps background refresh work scoped to the active panel. */
 [hidden] { display: none !important; }
 
 html, body { height: 100%; }

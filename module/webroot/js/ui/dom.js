@@ -7,6 +7,7 @@
 // HTML strings (which also keeps user text out of any innerHTML path).
 
 import { pushOverlay, closeOverlay } from "./nav.js";
+import { t, translateAttribute } from "./i18n.js";
 
 // el("div", {class:"card", onclick:fn}, [childNode, "text", ...])
 // attrs: className via `class`; DOM event handlers as on<Event> functions;
@@ -16,9 +17,10 @@ export function el(tag, attrs = {}, children = []) {
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
     if (k === "class") node.className = v;
-    else if (k === "text") node.textContent = v; // always textContent — user text never touches innerHTML
+    else if (k === "text") node.textContent = t(v); // always textContent — user text never touches innerHTML
     else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
     else if (k === "value") node.value = v;
+    else if (k === "placeholder" || k === "title" || k === "aria-label") node.setAttribute(k, translateAttribute(v));
     else if (k === "checked" || k === "disabled" || k === "selected") node[k] = !!v;
     else node.setAttribute(k, v);
   }
@@ -70,7 +72,7 @@ export const ICON_SORT = [{ d: "M4 6h16" }, { d: "M6 12h12" }, { d: "M9 18h6" }]
 export function toast(msg) {
   const t = document.getElementById("toast");
   if (!t) return;
-  t.textContent = msg;
+  t.textContent = translateAttribute(msg);
   t.classList.add("show");
   clearTimeout(t._timer);
   t._timer = setTimeout(() => t.classList.remove("show"), 1900);

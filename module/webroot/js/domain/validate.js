@@ -26,12 +26,8 @@ export function validateProfile(name, profile) {
 
     if (f.type === "applist" || f.type === "scope") {
       const apps = Array.isArray(value) ? value : [];
-      // "At least one app" no longer holds when auto-include covers the profile: an empty
-      // apps list is fine precisely when autoIncludeNewApps is on (the daemon then targets
-      // every unclaimed user app, so there is nothing to hand-pick).
-      const autoIncludes = profile.autoIncludeNewApps === true;
-      if (f.required && apps.length < 1 && !autoIncludes) {
-        errors.push({ field: f.key, msg: "At least one app is required (or turn on Auto-include new apps)." });
+      if (f.required && apps.length < 1) {
+        errors.push({ field: f.key, msg: "At least one app is required." });
       }
       // Each entry is a package name, a package@user name, OR a raw uid: token (APP_ENTRY_RE),
       // not package-only.
@@ -122,10 +118,8 @@ export function validateConfig(config) {
     }
   }
 
-  // A few toggles are whole-device claims: auto-include targets "every unclaimed user app", and
-  // applying properties writes the one set of system properties this device has. Two profiles
-  // claiming either would fight over it, so the daemon honours at most one. Flag every offender,
-  // so the user sees exactly which profiles to reconcile.
+  // Applying properties writes the one set of system properties this device has. Two profiles
+  // claiming it would fight over it, so only one profile may own this setting.
   for (const f of FIELDS) {
     if (!f.exclusive) continue;
     const claimants = Object.keys(profiles).filter(

@@ -39,3 +39,15 @@ export function exec(cmd) {
     window.ksu.exec(cmd, "{}", cb);
   });
 }
+// Toggle Android system bars through the KernelSU WebUI bridge.
+export function setFullScreen(enabled) {
+  const fn = window.ksu && window.ksu.fullScreen;
+  if (typeof fn !== "function") return false;
+  try {
+    fn.call(window.ksu, !!enabled);
+    return true;
+  } catch (error) {
+    console.warn("[ksu] fullScreen failed:", error);
+    return false;
+  }
+}

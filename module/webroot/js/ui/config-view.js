@@ -28,7 +28,6 @@ const GROUPS = [
   { id: "attestation", title: "Attestation" },
   { id: "levels", title: "Security patch levels", fold: true },
   { id: "identity", title: "Device identity", fold: true },
-  { id: "apps", title: "Target apps" },
 ];
 
 // A default longer than this gets its own line under the field instead of being greyed inside
@@ -126,9 +125,7 @@ function propertyHint(value) {
 // ---- the resting list ---------------------------------------------------
 export function renderProfileList(mount, state, actions) {
   clear(mount);
-  // autoCounts: Map(profile name -> how many apps the daemon auto-includes for it), from its
-  // resolved snapshot. Empty when /scope is unavailable, in which case the rows read as before.
-  const { config, errors = [], dirty = false, autoCounts = new Map() } = state;
+  const { config, errors = [], dirty = false } = state;
   const names = Object.keys(config.profiles);
 
   const global = errors.filter((e) => e.profile == null).map((e) => e.msg);
@@ -138,53 +135,58 @@ export function renderProfileList(mount, state, actions) {
     errorCount.set(e.profile, (errorCount.get(e.profile) || 0) + 1);
   }
 
-  mount.appendChild(el("div", { class: "panel-head" }, [
-    el("h1", { class: "panel-title", text: "Profiles" }),
-    el("button", { class: "btn primary", text: "Add profile", onclick: () => actions.onAdd() }),
+  const shell = el("section", { class: "card profile-list-card" });
+  shell.appendChild(el("details", { class: "add-profile-disclosure" }, [
+    el("summary", { class: "add-profile-summary" }, [
+      el("span", { class: "add-profile-mark", "aria-hidden": "true", text: "+" }),
+      el("span", { text: "Add profile" }),
+      el("span", { class: "add-profile-chevron", "aria-hidden": "true" }),
+    ]),
+    el("div", { class: "add-profile-content" }, [
+      el("span", { class: "muted small", text: "Create a profile to configure attestation for another set of apps." }),
+      el("button", { class: "btn primary small", type: "button", text: "Create profile", onclick: () => actions.onAdd() }),
+    ]),
   ]));
-
   if (global.length) {
-    mount.appendChild(el("div", { class: "banner error" }, global.map((m) => el("div", { text: m }))));
+    shell.appendChild(el("div", { class: "banner error" }, global.map((m) => el("div", { text: m }))));
   }
 
   if (!names.length) {
-    mount.appendChild(el("div", { class: "card empty" },
-      [el("p", { class: "muted", text: "No profiles yet. Add one to start attesting for apps." })]));
+    shell.appendChild(el("div", { class: "profile-empty-state" }, [
+      el("p", { class: "muted", text: "No profiles yet. Create one to configure attestation and choose which apps it applies to." }),
+    ]));
+    mount.appendChild(shell);
     return;
   }
 
-  const list = el("div", { class: "list" });
+  const list = el("div", { class: "list profile-list" });
   for (const name of names) {
     const profile = config.profiles[name];
-    const apps = getPath(profile, ["apps"]);
-    const appCount = Array.isArray(apps) ? apps.length : 0;
-    // The "N apps" figure counts apps[] only, which under-reports an auto-including profile; the
-    // auto count is the rest of the truth, and this is the resting screen where that lie was loudest.
-    const autoN = autoCounts.get(name) || 0;
     const bad = errorCount.get(name) || 0;
-    // One line of facts under the name: which keybox signs for it, and how many apps it covers.
-    // The keybox file is often a 32-hex name, so it is elided in the middle — the ends are what
-    // tells two of them apart.
-    const sub = [elide(getPath(profile, ["keybox"]) || "no keybox")];
-    // Drop "0 apps" when auto-include covers the profile: "0 apps · 7 auto" would read as covering
-    // nothing.
-    if (appCount || !autoN) sub.push(appCount + (appCount === 1 ? " app" : " apps"));
-    if (autoN) sub.push(autoN + " auto");
-    list.appendChild(el("button", { class: "list-row", type: "button", onclick: () => actions.onOpen(name) }, [
-      el("span", { class: "list-main" }, [
-        el("span", { class: "list-head" }, [
-          el("span", { class: "list-title mono", text: name }),
-          el("span", { class: "chips" }, [
-            el("span", { class: "chip small", text: getPath(profile, ["mode"]) || "patch" }),
+    const profileCard = el("div", { class: "profile-entry" }, [
+      el("button", { class: "list-row", type: "button", onclick: () => actions.onOpen(name) }, [
+        el("span", { class: "list-main" }, [
+          el("span", { class: "list-head" }, [
+            el("span", { class: "profile-name-line" }, [
+              el("span", { class: "list-title", text: name }),
+              el("span", { class: "profile-kind", text: "profile" }),
+            ]),
             bad ? el("span", { class: "chip warn small", text: bad + " to fix" }) : null,
           ]),
         ]),
-        el("span", { class: "list-sub", text: sub.join(" · ") }),
+        el("span", { class: "list-chevron", "aria-hidden": "true" }),
       ]),
-      el("span", { class: "list-chevron", "aria-hidden": "true" }),
-    ]));
+      el("div", { class: "target-apps-card" }, [
+        el("div", { class: "target-apps-copy" }, [
+          el("strong", { text: "Target apps" }),
+        ]),
+        el("button", { class: "btn ghost target-apps-manage", type: "button", text: "Manage", "aria-label": "Manage target apps for " + name, onclick: () => actions.onManageApps(name) }),
+      ]),
+    ]);
+    list.appendChild(profileCard);
   }
-  mount.appendChild(list);
+  shell.appendChild(list);
+  mount.appendChild(shell);
 
   // The unsaved-changes bar: only when there are pending edits. Save is the single
   // primary here; it persists the whole config and is gated on zero errors.
@@ -208,7 +210,7 @@ export function renderProfileEditor(host, state, actions) {
   const typed = typing && typing === document.activeElement ? typing.value : null;
   clear(host);
 
-  const { config, name, errors = [], keyboxFiles = [], openGroups = {}, resolved = {}, scopeMeta = null, takenBy = {}, autoCount = 0 } = state;
+  const { config, name, errors = [], keyboxFiles = [], openGroups = {}, resolved = {}, harvest = null, scopeMeta = null, takenBy = {} } = state;
   const profile = config.profiles[name];
   if (!profile) { actions.onClose(); return; }
 
@@ -245,19 +247,28 @@ export function renderProfileEditor(host, state, actions) {
     el("button", { id: "back__" + name, class: "iconbtn", type: "button", "aria-label": "Back to profiles", onclick: () => actions.onClose() }, [
       el("span", { class: "chevron-left", "aria-hidden": "true" }),
     ]),
-    renameInput,
+    el("div", { class: "profile-name-wrap" }, [
+      renameInput,
+      el("span", { class: "profile-name-suffix", text: "profile" }),
+    ]),
   ]));
 
   const body = el("div", { class: "drill-body" });
   for (const m of errFor("__name")) body.appendChild(el("div", { class: "err", text: m }));
 
-  // One line for the whole editor: an empty patch / OS / identity field takes a default, and the
-  // tag beside each one names it. Only the harvest gets a link — it is a screen in this UI; what a
-  // keybox states is read off the keybox itself, in the Keyboxes panel.
-  body.appendChild(el("p", { class: "field-help editor-note" }, [
-    "A field left empty attests the value beside it: what this profile's keybox states, else what was ",
-    el("button", { type: "button", class: "linklike", onclick: () => actions.gotoSystem() }, "harvested from this device"),
-    ".",
+  // A profile routes calls from its selected apps. Make the non-empty scope requirement and
+  // the one-profile-per-package rule explicit before users reach Save, especially in multi-profile
+  // setups where an app cannot be assigned to two profiles at once.
+  const selectedApps = Array.isArray(profile.apps) ? profile.apps.length : 0;
+  const appErrors = errFor("apps");
+  body.appendChild(el("section", { class: "card profile-scope-guidance" }, [
+    el("div", { class: "profile-scope-guidance-copy" }, [
+      el("strong", { text: "Target apps" }),
+      el("span", { class: "muted small", text: "Select at least one app before saving. Each app or package can belong to only one profile." }),
+      el("span", { class: "profile-scope-count" + (selectedApps ? "" : " is-empty"), text: selectedApps ? selectedApps + (selectedApps === 1 ? " app selected" : " apps selected") : "No apps selected yet" }),
+    ]),
+    el("button", { class: "btn primary small", type: "button", text: "Manage apps", onclick: () => actions.openScope(name) }),
+    ...appErrors.map((message) => el("div", { class: "err profile-scope-error", text: message })),
   ]));
 
   // One field: the widget from the schema, plus whatever its empty-value default needs — a tag
@@ -286,18 +297,23 @@ export function renderProfileEditor(host, state, actions) {
       openScope: () => actions.openScope(name),
       labelMap: scopeMeta && scopeMeta.labelMap,
       installedSet: scopeMeta && scopeMeta.installedSet,
-      // So the scope face can say "auto-include on — new apps added automatically" instead of
-      // "no apps" when the profile relies on auto-include rather than explicit picks.
-      autoInclude: getPath(profile, ["autoIncludeNewApps"]) === true,
       // An exclusive toggle disables itself (with a note) when ANOTHER profile already owns the
       // claim — only one profile may, so the conflict shows before Save rejects it.
       takenBy: d.exclusive ? takenBy[d.key] || null : null,
-      // How many apps the daemon currently auto-includes for this profile, from its resolved
-      // snapshot — the count config.json cannot supply.
-      autoCount,
+      deviceHash: harvest && /^[0-9a-fA-F]{64}$/.test(String(harvest.verifiedBootHash || "")) ? String(harvest.verifiedBootHash) : "",
     };
     const onChange = (path, v) => actions.onFieldChange(name, path, v);
     const fieldEl = renderField(d, value, onChange, ctx);
+    if (d.key === "verifiedBootHash") {
+      fieldEl.appendChild(el("div", { class: "hash-entry-actions" }, [
+        el("button", {
+          class: "btn small ghost", type: "button",
+          text: ctx.deviceHash ? "Use device hash" : "Device hash unavailable",
+          disabled: !ctx.deviceHash,
+          onclick: () => actions.onGrabVerifiedBootHash(name, ctx.deviceHash),
+        }),
+      ]));
+    }
     // The default's value on a line of its own, for the one case nothing else carries it: a
     // default too long to sit greyed inside the box (the 64-character verified boot hash).
     if (cue && cue.value && !inBox && d.type === "text") {
@@ -313,7 +329,7 @@ export function renderProfileEditor(host, state, actions) {
   };
 
   for (const group of GROUPS) {
-    const groupFields = FIELDS.filter((f) => f.group === group.id);
+    const groupFields = FIELDS.filter((f) => f.group === group.id && f.ui !== false);
     if (!groupFields.length) continue;
     const groupErrors = groupFields.some((f) => errFor(f.key).length);
 

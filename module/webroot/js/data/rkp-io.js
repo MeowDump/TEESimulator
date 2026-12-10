@@ -33,7 +33,7 @@ export const RKP_PROPS = [
   {
     key: "enableRkpd",
     name: "persist.device_config.remote_key_provisioning_native.enable_rkpd",
-    label: "Enable rkpd",
+    label: "Remote Key Provisioning (RKP)",
     help: "Whether the native remote key provisioning daemon (rkpd) runs on this device.",
     kind: "toggle",
   },

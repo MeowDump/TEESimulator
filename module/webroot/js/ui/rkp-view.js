@@ -1,4 +1,4 @@
-// The "Remote Key Provision" section on the Keyboxes screen. It sits at the same title level as
+// The "Remote Key Provisioning (RKP)" section on the Keyboxes screen. It sits at the same title level as
 // "Keyboxes": a panel-head with an h1.panel-title, then one card of rows, one per property the device
 // defines (or that the user has deleted). Stateless — it renders from the rows the controller passes.
 // Pure DOM through el(); all text is textContent, never innerHTML. It imports only ./dom.
@@ -28,25 +28,19 @@ export function renderRkpSection(host, state, actions) {
   const rows = (state && state.rows) || [];
   if (!rows.length) return; // no RKP properties on this device => no section
 
-  host.appendChild(el("div", { class: "panel-head" }, [
-    el("h1", { class: "panel-title", text: "Remote Key Provision" }),
-  ]));
-
   // These knobs almost never need touching: the module already handles remote provisioning so the
   // keybox stays in effect. Deleting them is an escape hatch for the rare device where keybox
   // attestation explicitly fails — hence the calm, informational tone. Only shown while there is a
   // still-present rkp_only prop left to delete.
   if (rows.some((r) => r.kind === "active")) {
-    host.appendChild(el("div", { class: "card" }, [el("div", { class: "banner" }, [
-      el("div", { text: "You usually don't need to change these." }),
+    host.appendChild(el("div", { class: "card rkp-card" }, [el("div", { class: "banner" }, [
+      el("div", { text: "Usually no changes are needed." }),
       el("div", { class: "muted small", text:
-        "The module handles remote provisioning while these stay in place. Only if a device explicitly " +
-        "fails keybox attestation — a rare case — should you delete the rkp-only properties to force " +
-        "keystore2 onto the keybox. A deleted property is re-removed on every boot until you restore it." }),
+        "Remove these only if keybox attestation fails. Removed properties are reapplied on every boot until restored." }),
     ])]));
   }
 
-  const card = el("div", { class: "card" });
+  const card = el("div", { class: "card rkp-card" });
   for (const r of rows) card.appendChild(rkpRow(r, actions));
   host.appendChild(card);
 }
@@ -73,8 +67,6 @@ function toggleRow(r, actions) {
     el("div", { class: "toggle-row" }, [
       el("label", { class: "toggle-main", for: id }, [
         el("span", { class: "field-label", text: r.label }),
-        el("span", { class: "field-help", text: r.help }),
-        el("span", { class: "field-help mono", text: r.name + " = " + r.value }),
       ]),
       sw,
     ]),

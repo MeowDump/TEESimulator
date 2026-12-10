@@ -6,13 +6,19 @@
 import { listKeyboxes, importKeybox, renameKeybox, deleteKeybox } from "../data/keybox-io.js";
 import { keyAdmin } from "../data/keyadmin.js";
 import { readRkpProps, setRkpProp, deleteRkpProp, restoreRkpProp } from "../data/rkp-io.js";
-import { renderKeyboxes, renderKeyboxImport, renderKeyboxInspect, fillKeyboxInspect } from "../ui/keybox-view.js";
+import { renderKeyboxes, renderKeyboxImport, renderKeyboxInspect, fillKeyboxInspect, keyboxesAreExpanded } from "../ui/keybox-view.js";
+import { classifyKeyboxValidity } from "../domain/keybox-validity.js";
 import { renderRkpSection } from "../ui/rkp-view.js";
 import { el, toast, confirmDialog, promptDialog, openSheet, openOverlay } from "../ui/dom.js";
 import { attachPullToRefresh } from "../ui/pull-refresh.js";
 
-export function create(mount) {
+export function create(mount, opts = {}) {
+  const rkpMount = opts.rkpMount || mount;
   let files = [];
+  let validity = {};
+  let validityLoading = false;
+  let validityPromise = null;
+  let validityRun = 0;
   let importName = "";      // the filename the pending import will be written as
   let importContent = "";   // the chosen file's text, read in the browser
   let error = null;
@@ -21,14 +27,42 @@ export function create(mount) {
   let inspectOverlay = null; // { close } while the inspect drill-in is open
   let rkpRows = [];         // the Remote Key Provision knobs this device defines (empty => no section)
   let rkpWrap = null;       // the <section> hosting that panel, recreated on every full render
+  const onValidityUpdate = typeof opts.onValidityUpdate === "function" ? opts.onValidityUpdate : () => {};
+
+  function publishValidity() {
+    onValidityUpdate({ files: files.slice(), validity: { ...validity }, validityLoading });
+  }
+
+  function validityDetails(data) {
+    const keys = Array.isArray(data && data.keys) ? data.keys : [];
+    const certs = keys.flatMap((key) => Array.isArray(key.certs) ? key.certs : []);
+    const result = classifyKeyboxValidity(data);
+    const expiries = certs
+      .filter((cert) => cert.notAfter != null && cert.notAfter !== "")
+      .map((cert) => Number(cert.notAfter))
+      .filter(Number.isFinite);
+    const earliestExpiry = expiries.length ? Math.min(...expiries) : null;
+    let expiry = "Unknown";
+    if (earliestExpiry != null && Number.isFinite(new Date(earliestExpiry).getTime())) {
+      expiry = new Date(earliestExpiry).toISOString().slice(0, 10);
+    }
+    const revoked = keys.some((key) => key.revoked) || certs.some((cert) => cert.revoked);
+    const revocationVerified = data?.revocationListAvailable === true
+      || (certs.length > 0 && certs.every((cert) => cert.revocationChecked === true));
+    const revocationUnknown = !data || data.ok === false || data.revocationListAvailable === false
+      || !revocationVerified
+      || keys.some((key) => key.revocationChecked === false)
+      || certs.some((cert) => cert.revocationChecked === false);
+    const revocation = revoked ? "Revoked" : revocationUnknown ? "Unverified" : "Not revoked";
+    return { ...result, expiry, revocation, certificates: certs.length };
+  }
 
   function render() {
-    renderKeyboxes(mount, { files }, actions); // clears mount, paints the Keyboxes panel
-    // Append the Remote Key Provision section as a sibling flex child of the screen so it keeps the
-    // screen's inter-panel gap and its own head/card spacing. renderKeyboxes just cleared the mount,
-    // so recreate the wrapper — only when the device actually exposes one of the RKP properties.
+    renderKeyboxes(mount, { files, validity, validityLoading }, actions); // clears mount, paints the Keyboxes panel
+    // RKP is mounted independently so the page can place it before Profiles.
     rkpWrap = rkpRows.length ? el("section", { class: "rkp-section" }) : null;
-    if (rkpWrap) { mount.appendChild(rkpWrap); paintRkp(); }
+    if (rkpMount !== mount) rkpMount.replaceChildren();
+    if (rkpWrap) { rkpMount.appendChild(rkpWrap); paintRkp(); }
   }
 
   function paintRkp() {
@@ -49,10 +83,52 @@ export function create(mount) {
     sheetHost.appendChild(renderKeyboxImport({ importName, importContent, error }, actions));
   }
 
+  async function loadValidity() {
+    if (validityPromise || !files.length) return validityPromise;
+    const run = ++validityRun;
+    validityLoading = true;
+    render();
+    publishValidity();
+    const names = files.filter((name) => !validity[name]);
+    validityPromise = (async () => {
+      let cursor = 0;
+      const workers = Array.from({ length: Math.min(3, names.length) }, async () => {
+        while (cursor < names.length) {
+          const name = names[cursor++];
+          try {
+            const data = await keyAdmin("keyboxInspect", { name });
+            if (run === validityRun) validity[name] = validityDetails(data);
+          } catch (_) {
+            if (run === validityRun) validity[name] = { status: "unknown", label: "Unverified", expiry: "Unknown", revocation: "Unverified", certificates: 0 };
+          }
+        }
+      });
+      await Promise.all(workers);
+    })().finally(() => {
+      if (run === validityRun) {
+        validityLoading = false;
+        validityPromise = null;
+        render();
+        publishValidity();
+      }
+    });
+    return validityPromise;
+  }
+
   async function refresh() {
+    // Invalidate any scan against the previous file list; stale replies must not label renamed or
+    // replaced keyboxes with results from their old contents.
+    ++validityRun;
+    validityPromise = null;
+    validityLoading = false;
     files = await listKeyboxes();
+    validity = {};
     rkpRows = await readRkpProps();
     render();
+    publishValidity();
+    // Run certificate checks in the background for the System Dashboard, even when the
+    // detailed Keyboxes disclosure is still folded.
+    void loadValidity();
   }
 
   function openImport() {
@@ -78,6 +154,9 @@ export function create(mount) {
       toast("Inspect failed: " + (e && e.message ? e.message : String(e)));
       return;
     }
+    validity[name] = validityDetails(data);
+    render();
+    publishValidity();
     const content = renderKeyboxInspect({ name, data }, { close: () => closeInspect() });
     const body = content.querySelector(".drill-body");
     let detachPtr = null;
@@ -101,6 +180,9 @@ export function create(mount) {
       toast("Refresh failed: " + (e && e.message ? e.message : String(e)));
       return;
     }
+    validity[name] = validityDetails(data);
+    render();
+    publishValidity();
     fillKeyboxInspect(body, { name, data });
   }
 
@@ -109,6 +191,7 @@ export function create(mount) {
   }
 
   const actions = {
+    onExpand() { return loadValidity(); },
     onImport() { openImport(); },
     inspect(name) { openInspect(name); },
     close() { closeImport(); },

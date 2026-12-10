@@ -14,19 +14,41 @@
 import { getStatus } from "../data/status.js";
 import { keyAdmin } from "../data/keyadmin.js";
 import * as overridesIo from "../data/overrides-io.js";
-import { renderSystem, refreshHealth as patchHealthCards } from "../ui/system-view.js";
+import { renderSystem, renderUpdatePanel, refreshHealth as patchHealthCards } from "../ui/system-view.js";
 import { toast, confirmDialog } from "../ui/dom.js";
+import { setFullScreen } from "../bridge/ksu.js";
 
 const POLL_MS = 5000;
 // How long to wait after writing overrides.json before re-reading status: the daemon's DATA_DIR watcher
 // re-merges and re-pushes, then /status reflects the new override layer. The 5 s poll is the backstop.
 const OVERRIDE_SETTLE_MS = 600;
 
+const FULLSCREEN_STORAGE_KEY = "teesim-fullscreen";
+
+function readFullScreenPreference() {
+  try { return localStorage.getItem(FULLSCREEN_STORAGE_KEY) === "true"; }
+  catch { return false; }
+}
+
+function saveFullScreenPreference(enabled) {
+  try { localStorage.setItem(FULLSCREEN_STORAGE_KEY, enabled ? "true" : "false"); }
+  catch (error) { console.warn("[settings] Could not persist full-screen preference:", error); }
+}
+
+function applyFullScreenPreference() {
+  const enabled = readFullScreenPreference();
+  const applied = setFullScreen(enabled);
+  if (!applied && enabled) console.warn("[settings] Full-screen preference is saved, but this manager does not expose ksu.fullScreen().");
+}
+
 export function create(mount, opts = {}) {
-  const onHealth = opts.onHealth || (() => {});
-  const onBadge = opts.onBadge || (() => {});
+  const updateMount = opts.updateMount || null;
+  const slots = opts.slots || {};
 
   let status = null;
+  let keyboxSummary = null;
+  let fullScreen = readFullScreenPreference();
+  applyFullScreenPreference();
   let update = null;      // canary probe result, or null when unreachable/unprobed
   let probed = false;     // has the canary probe resolved at least once?
   let canarySig = null;   // serialized `update` at last paint, to skip no-op re-renders
@@ -37,6 +59,7 @@ export function create(mount, opts = {}) {
 
   let timer = null;
   let inFlight = false;
+  let canaryInFlight = false;
 
   // What the Update card is a function of: the probe result AND whether it has
   // resolved yet (probed flips its "Checking…" vs "unavailable" copy). The periodic
@@ -45,8 +68,17 @@ export function create(mount, opts = {}) {
   const canarySignature = () => JSON.stringify({ probed, update });
 
   function render() {
-    renderSystem(mount, { status, update, probed, variant, installing, installError, notesOpen }, actions);
+    renderSystem(mount, { status, fullScreen, keyboxSummary }, actions, slots);
+    renderUpdatePanel(updateMount, { update, probed, variant, installing, installError, notesOpen }, actions);
     canarySig = canarySignature();
+  }
+
+  function withDeadline(promise, ms, fallback) {
+    let timerId;
+    return Promise.race([
+      promise,
+      new Promise((resolve) => { timerId = setTimeout(() => resolve(fallback), ms); }),
+    ]).finally(() => clearTimeout(timerId));
   }
 
   // Health snapshot: never throws (getStatus returns an "unreachable" object), so
@@ -57,12 +89,14 @@ export function create(mount, opts = {}) {
     if (inFlight) return; // don't stack probes if one is slow
     inFlight = true;
     try {
-      status = await getStatus();
-      onHealth(status);
+      status = await withDeadline(getStatus(), 2600, {
+        daemonRunning: false, reachable: false, hook: "unknown", api: "", hookActive: false,
+        harvest: null, error: "Status check timed out",
+      });
     } finally {
       inFlight = false;
     }
-    if (!patchHealthCards(mount, status, actions)) render();
+    if (!patchHealthCards(mount, status, actions, slots, keyboxSummary)) render();
   }
 
   // Persist one override edit to overrides.json, then let the daemon re-merge and re-push before we
@@ -86,20 +120,31 @@ export function create(mount, opts = {}) {
   // Re-renders only when the probe result actually changed, so a repeat probe that
   // returns the same thing doesn't rebuild the Update card.
   async function probeCanary() {
+    if (canaryInFlight || (probed && update)) return;
+    canaryInFlight = true;
     let next = null;
     try {
-      const res = await keyAdmin("canary");
+      const res = await withDeadline(keyAdmin("canary"), 4200, null);
       next = res && res.ok !== false ? res : null;
     } catch {
       next = null;
+    } finally {
+      canaryInFlight = false;
     }
     update = next;
     probed = true;
-    onBadge(!!(update && update.updateAvailable));
     if (canarySignature() !== canarySig) render();
   }
 
   const actions = {
+    onToggleFullScreen(enabled) {
+      fullScreen = !!enabled;
+      saveFullScreenPreference(fullScreen);
+      const applied = setFullScreen(fullScreen);
+      render();
+      if (!applied && fullScreen) toast("Full-screen mode is not supported by this manager.");
+    },
+
     // Harvest override edits (System screen "Overrides" group). Both write overrides.json and refresh.
     onSaveOverride(field, value) { writeOverride(field, value); },
     onResetOverride(field) { writeOverride(field, ""); },
@@ -156,8 +201,18 @@ export function create(mount, opts = {}) {
     // One-shot probes at app startup: seed the pill and the badge without showing
     // this screen. Fire-and-forget; both degrade silently.
     boot() {
+      render();
       refreshHealth();
       probeCanary();
+    },
+
+    refreshUpdateView() {
+      renderUpdatePanel(updateMount, { update, probed, variant, installing, installError, notesOpen }, actions);
+    },
+
+    setKeyboxSummary(summary) {
+      keyboxSummary = summary || null;
+      if (!patchHealthCards(mount, status, actions, slots, keyboxSummary)) render();
     },
 
     load() {

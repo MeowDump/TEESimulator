@@ -16,19 +16,30 @@
 //   }
 //   actions = { onInstall(), onSelectVariant(v), onToggleNotes() }
 
-import { el, clear, disclosure } from "./dom.js";
+import { el, clear, disclosure, svgIcon } from "./dom.js";
 import { renderMarkdown } from "./markdown.js";
 
-export function renderSystem(mount, state, actions) {
+export function renderSystem(mount, state, actions, slots = {}) {
+  const healthMount = slots.healthMount || mount;
+  const displayMount = slots.displayMount || mount;
+  const harvestMount = slots.harvestMount || mount;
+  if (!slots.healthMount && !slots.displayMount && !slots.harvestMount) clear(mount);
+  else [healthMount, displayMount, harvestMount].forEach((node) => node.replaceChildren());
+
+  healthMount.appendChild(tag(healthCard(state.status || null, state.keyboxSummary || null), "health"));
+  displayMount.appendChild(tag(displayCard(!!state.fullScreen, actions), "display"));
+  harvestMount.appendChild(tag(harvestCard(state.status || null, actions), "harvest"));
+}
+
+export function renderUpdatePanel(mount, state, actions) {
+  if (!mount) return;
   clear(mount);
-  const { status = null, update = null, probed = false,
-          variant = "release", installing = false, installError = null, notesOpen = false } = state;
-
-  mount.appendChild(el("div", { class: "panel-head" }, [el("h1", { class: "panel-title", text: "System" })]));
-
-  mount.appendChild(tag(healthCard(status), "health"));
-  mount.appendChild(tag(harvestCard(status, actions), "harvest"));
-  mount.appendChild(tag(updateCard({ update, probed, variant, installing, installError, notesOpen }, actions), "update"));
+  // The updater is an actionable notice, not a permanent status card. Keep it
+  // completely out of the layout until a completed probe confirms an installable update.
+  const available = !!(state && state.probed && state.update &&
+    state.update.latest && state.update.updateAvailable === true);
+  if (!available) return;
+  mount.appendChild(tag(updateCard(state, actions), "update"));
 }
 
 // Patch ONLY the health + harvest cards from a fresh status snapshot, leaving the
@@ -38,14 +49,24 @@ export function renderSystem(mount, state, actions) {
 // focused, so a re-render never wipes a value mid-edit. Returns false when the screen
 // hasn't been fully rendered yet (e.g. probed on boot before it's shown), so the caller
 // can fall back to a full render.
-export function refreshHealth(mount, status, actions) {
-  const oldHealth = mount.querySelector('[data-card="health"]');
-  const oldHarvest = mount.querySelector('[data-card="harvest"]');
+export function refreshHealth(mount, status, actions, slots = {}, keyboxSummary = null) {
+  const healthMount = slots.healthMount || mount;
+  const harvestMount = slots.harvestMount || mount;
+  const oldHealth = healthMount.querySelector('[data-card="health"]');
+  const oldHarvest = harvestMount.querySelector('[data-card="harvest"]');
   if (!oldHealth || !oldHarvest) return false;
-  oldHealth.replaceWith(tag(healthCard(status), "health"));
+  const wasHealthOpen = oldHealth.open;
+  const nextHealth = tag(healthCard(status, keyboxSummary), "health");
+  nextHealth.open = wasHealthOpen;
+  oldHealth.replaceWith(nextHealth);
   const active = document.activeElement;
   const editing = active && active.tagName === "INPUT" && oldHarvest.contains(active);
-  if (!editing) oldHarvest.replaceWith(tag(harvestCard(status, actions), "harvest"));
+  if (!editing) {
+    const wasOpen = oldHarvest.open;
+    const nextHarvest = tag(harvestCard(status, actions), "harvest");
+    nextHarvest.open = wasOpen;
+    oldHarvest.replaceWith(nextHarvest);
+  }
   return true;
 }
 
@@ -55,32 +76,148 @@ function tag(card, name) {
   return card;
 }
 
-// --- daemon health -------------------------------------------------------
-function healthCard(status) {
-  if (!status) {
-    return el("div", { class: "card" }, [el("h2", { text: "Daemon health" }), el("p", { class: "muted", text: "Reading status…" })]);
-  }
-  const dot = (cls) => el("span", { class: "dot " + cls });
-  // Interceptor: attached is ok; the daemon up but nothing attached yet is a
-  // degraded (amber) state, not a hard failure.
-  const interceptorDot = status.hookActive ? "ok" : (status.daemonRunning ? "warn" : "off");
-  const interceptorText = status.hookActive ? "active" : (status.daemonRunning ? "not attached" : "inactive");
-
-  const card = el("div", { class: "card" }, [
-    el("h2", { text: "Daemon health" }),
-    row("Daemon", el("span", { class: "status" }, [dot(status.daemonRunning ? "ok" : "off"), status.daemonRunning ? "running" : "stopped"])),
-    row("Interceptor", el("span", { class: "status" }, [dot(interceptorDot), interceptorText])),
-    row("Hook", el("span", { class: "chips" }, [
-      el("span", { class: "chip", text: status.hook || "unknown" }),
-      status.api ? el("span", { class: "chip", text: "API " + status.api }) : null,
-    ])),
+// --- display preferences -------------------------------------------------
+function displayCard(enabled, actions) {
+  const id = "display-fullscreen-toggle";
+  const input = el("input", {
+    id, type: "checkbox", class: "switch-input", checked: enabled, role: "switch",
+    "aria-checked": enabled ? "true" : "false",
+    onchange: (event) => actions.onToggleFullScreen(event.target.checked),
+  });
+  const control = el("span", { class: "switch" }, [
+    input,
+    el("span", { class: "switch-track", "aria-hidden": "true" }, [el("span", { class: "switch-thumb" })]),
   ]);
-  if (status.reachable === false) {
-    card.appendChild(el("div", { class: "banner" }, [
-      el("div", { text: "Daemon status endpoint unreachable." }),
-      el("div", { class: "muted small", text: status.error || "The daemon isn't responding yet." }),
+  const card = el("details", { class: "card display-disclosure" });
+  card.appendChild(el("summary", { class: "display-summary" }, [
+    el("span", { class: "display-summary-title", text: "Display" }),
+    el("span", { class: "display-chevron", "aria-hidden": "true" }),
+  ]));
+  card.appendChild(el("div", { class: "display-content" }, [
+    el("div", { class: "toggle-row" }, [
+      el("label", { class: "toggle-main", for: id }, [
+        el("span", { class: "field-label", text: "Full screen" }),
+        el("span", { class: "field-help", text: "Hide the Android status and navigation bars while using MeowSimulator." }),
+      ]),
+      control,
+    ]),
+  ]));
+  return card;
+}
+
+// --- system dashboard -----------------------------------------------------
+function healthCard(status, keyboxSummary = null) {
+  const reachable = !!(status && status.reachable !== false);
+  const healthy = !!(status && status.daemonRunning && status.hookActive && reachable);
+  const overall = !status ? "Checking" : healthy ? "Healthy" : (reachable ? "Attention needed" : "Unavailable");
+  const overallClass = !status ? "pending" : healthy ? "ok" : (reachable ? "warn" : "off");
+  const card = el("details", { class: "card health-card system-dashboard" });
+
+  const summary = el("summary", { class: "dashboard-summary" }, [
+    el("span", { class: "dashboard-summary-icon", "aria-hidden": "true" }, [
+      svgIcon([{ d: "M3 12h4l2.5-6 5 12 2.5-6H21" }], { size: 19 }),
+    ]),
+    el("span", { class: "dashboard-summary-copy" }, [
+      el("strong", { text: "System dashboard" }),
+      el("span", { text: "Device and keybox health" }),
+    ]),
+    el("span", { class: "dashboard-overall " + overallClass, text: overall }),
+    el("span", { class: "dashboard-chevron", "aria-hidden": "true" }),
+  ]);
+  card.appendChild(summary);
+
+  const body = el("div", { class: "dashboard-content" });
+  const services = el("section", { class: "dashboard-section" }, [
+    el("div", { class: "dashboard-section-heading" }, [
+      el("strong", { text: "Services" }),
+    ]),
+  ]);
+  const serviceList = el("div", { class: "dashboard-service-list" });
+  const addService = (label, value, detail, tone = "ok") => {
+    serviceList.appendChild(el("div", { class: "dashboard-service-row" }, [
+      el("div", { class: "dashboard-service-copy" }, [
+        el("strong", { text: label }),
+        el("span", { class: "dashboard-service-detail", text: detail || "" }),
+      ]),
+      el("span", { class: "dashboard-service-value is-" + tone, text: value }),
     ]));
+  };
+
+  if (!status) {
+    addService("Daemon", "Checking", "Waiting for device status", "pending");
+  } else {
+    addService(
+      "Daemon",
+      status.daemonRunning ? "Running" : "Stopped",
+      reachable ? (status.api ? "API " + status.api : "Daemon service") : "Status endpoint unavailable",
+      status.daemonRunning && reachable ? "ok" : "off",
+    );
+    addService(
+      "Interceptor",
+      status.hookActive ? "Active" : (status.daemonRunning ? "Not attached" : "Inactive"),
+      status.hook ? "Hook " + status.hook : "Runtime hook",
+      status.hookActive ? "ok" : "off",
+    );
+    addService(
+      "Connection",
+      reachable ? "Connected" : "Disconnected",
+      reachable ? "Status endpoint responding" : (status.error || "Daemon not responding"),
+      reachable ? "ok" : "off",
+    );
   }
+  services.appendChild(serviceList);
+  body.appendChild(services);
+
+  const files = keyboxSummary && Array.isArray(keyboxSummary.files) ? keyboxSummary.files : [];
+  const validity = keyboxSummary && keyboxSummary.validity ? keyboxSummary.validity : {};
+  const keyboxSection = el("section", { class: "dashboard-section dashboard-keybox-section" }, [
+    el("div", { class: "dashboard-section-heading" }, [
+      el("strong", { text: "Keybox status" }),
+    ]),
+  ]);
+
+  if (!files.length) {
+    keyboxSection.appendChild(el("p", {
+      class: "dashboard-empty",
+      text: keyboxSummary ? "No keyboxes imported" : "Checking keybox inventory…",
+    }));
+  } else {
+    const list = el("div", { class: "dashboard-keybox-table" }, [
+      el("div", { class: "dashboard-keybox-row dashboard-keybox-header", role: "row" }, [
+        el("span", { role: "columnheader", text: "File" }),
+        el("span", { role: "columnheader", text: "Expires" }),
+        el("span", { role: "columnheader", text: "Status" }),
+      ]),
+    ]);
+    for (const name of files) {
+      const result = validity[name] || null;
+      const status = result ? result.status : (keyboxSummary.validityLoading ? "checking" : "unknown");
+      const label = status === "revoked" ? "Banned"
+        : status === "valid" ? "Valid"
+        : status === "expired" ? "Expired"
+        : status === "invalid" ? "Invalid"
+        : status === "checking" ? "Checking…"
+        : "Unverified";
+      const expiry = result && result.expiry ? result.expiry : "Unknown";
+      list.appendChild(el("div", { class: "dashboard-keybox-row", role: "row" }, [
+        el("span", { class: "dashboard-keybox-file", role: "cell", text: name }),
+        el("span", { class: "dashboard-keybox-expiry", role: "cell", text: expiry }),
+        el("span", { role: "cell" }, [
+          el("span", {
+            class: "dashboard-keybox-status dashboard-keybox-status--" + status,
+            text: label,
+          }),
+        ]),
+      ]));
+    }
+    keyboxSection.appendChild(list);
+  }
+  body.appendChild(keyboxSection);
+
+  if (status && !reachable) {
+    body.appendChild(el("p", { class: "dashboard-error-text", text: status.error || "The daemon status endpoint is unavailable." }));
+  }
+  card.appendChild(body);
   return card;
 }
 
@@ -103,9 +240,13 @@ let harvestMode = "tee";
 
 function harvestCard(status, actions = {}) {
   const h = status && status.harvest;
-  const card = el("div", { class: "card" }, [el("h2", { text: "Harvest" })]);
-  if (!status) { card.appendChild(el("p", { class: "muted", text: "—" })); return card; }
-  if (!h) { card.appendChild(el("p", { class: "muted", text: "No harvest record yet." })); return card; }
+  const card = el("details", { class: "card harvest-disclosure" });
+  card.appendChild(el("summary", { class: "harvest-summary" }, [
+    el("h2", { text: "Harvest" }),
+    el("span", { class: "harvest-chevron", "aria-hidden": "true" }),
+  ]));
+  if (!status) { card.appendChild(el("p", { class: "muted harvest-content", text: "—" })); return card; }
+  if (!h) { card.appendChild(el("p", { class: "muted harvest-content", text: "No harvest record yet." })); return card; }
 
   const failed = !!h.harvestFailed;
   // overrides: { field: { value, source, editable, userEdited } }. `value` is the machine form (level
@@ -123,7 +264,8 @@ function harvestCard(status, actions = {}) {
       el("span", { text: m.label }),
     ]),
   );
-  if (!failed) card.appendChild(el("div", { class: "harvest-modes" }, chipEls));
+  const content = el("div", { class: "harvest-content" });
+  if (!failed) content.appendChild(el("div", { class: "harvest-modes" }, chipEls));
 
   const body = el("div", { class: "harvest-body" });
   // Captured is chip-dependent (StrongBox reads a different level), so it is rebuilt on every chip click.
@@ -131,7 +273,8 @@ function harvestCard(status, actions = {}) {
   // left untouched — a chip click never tears down a value being typed.
   const capturedBox = el("div");
   body.appendChild(capturedBox);
-  card.appendChild(body);
+  content.appendChild(body);
+  card.appendChild(content);
 
   function select(m) {
     harvestMode = m;
@@ -301,59 +444,38 @@ function fmtTime(ms) {
 
 // --- canary updater ------------------------------------------------------
 function updateCard(s, actions) {
-  const { update, probed, variant, installing, installError, notesOpen } = s;
-  const card = el("div", { class: "card" }, [el("h2", { text: "Update" })]);
+  const { update, variant, installing, installError, notesOpen } = s;
+  const latest = update && update.latest;
+  const card = el("section", { class: "card update-card update-card-minimal" });
+  const installButton = el("button", {
+    class: "btn primary update-install-btn", type: "button",
+    text: installing ? "Installing…" : "Install", disabled: installing,
+    onclick: () => actions.onInstall(),
+  });
 
-  // Probe hasn't resolved, or the daemon was unreachable: say so, no controls.
-  if (!update) {
-    card.appendChild(el("p", { class: "muted", text: probed ? "Update status unavailable — daemon unreachable." : "Checking for updates…" }));
-    return card;
-  }
-
-  const installed = update.installedVersion || (update.currentCode ? "build " + update.currentCode : "unknown");
-  card.appendChild(row("Installed", el("span", { class: "mono small", text: installed })));
-
-  const latest = update.latest;
-  if (!latest) {
-    card.appendChild(el("p", { class: "muted small", text: "No canary release has been published yet." }));
-    return card;
-  }
-
-  if (!update.updateAvailable) {
-    card.appendChild(el("div", { class: "status" }, [el("span", { class: "dot ok" }), el("span", { text: "On the latest canary." })]));
-    return card;
-  }
-
-  // An update is available: headline pill, what's-new disclosure, variant + Install.
-  card.appendChild(el("div", { class: "update-head" }, [
-    el("span", { class: "pill warn", text: "Update available" }),
-    el("span", { class: "mono small", text: "canary-" + (latest.code || "?") }),
-  ]));
-  if (latest.name) card.appendChild(el("div", { class: "small", text: latest.name }));
-
-  card.appendChild(disclosure("What's new", whatsNew(latest), {
-    open: notesOpen, onToggle: actions.onToggleNotes, id: "sys-notes",
-  }));
-
-  // Variant picker (which asset to flash) + the one primary action on this screen.
-  card.appendChild(el("div", { class: "field" }, [
-    el("span", { class: "field-label", text: "Build variant" }),
-    segmented(variant, ["release", "debug"], actions.onSelectVariant, installing),
+  card.appendChild(el("div", { class: "update-minimal-head" }, [
+    el("div", { class: "update-minimal-copy" }, [
+      el("strong", { class: "update-minimal-title", text: "Update available" }),
+      el("span", { class: "update-minimal-version mono", text: "canary-" + ((latest && latest.code) || "?") }),
+      latest && latest.name ? el("span", { class: "update-minimal-name", text: latest.name }) : null,
+    ]),
+    installButton,
   ]));
 
-  card.appendChild(el("div", { class: "update-actions" }, [
-    installing
-      ? el("span", { class: "status" }, [el("span", { class: "spinner", "aria-hidden": "true" }), el("span", { class: "muted small", text: "Downloading & flashing…" })])
-      : el("span", { class: "muted small", text: "Flashes " + variant + " over the current module. KernelSU applies it without a reboot; elsewhere, reboot to apply." }),
-    el("button", {
-      class: "btn primary", text: installing ? "Installing…" : "Install",
-      disabled: installing, onclick: () => actions.onInstall(),
-    }),
-  ]));
+  card.appendChild(disclosure("Release details", el("div", { class: "update-details" }, [
+    el("div", { class: "field" }, [
+      el("span", { class: "field-label", text: "Build variant" }),
+      segmented(variant, ["release", "debug"], actions.onSelectVariant, installing),
+    ]),
+    ...whatsNew(latest || {}),
+    el("p", { class: "muted small update-flash-note", text: installing
+      ? "Downloading and flashing…"
+      : "The selected build will replace the current module." }),
+  ]), { open: notesOpen, onToggle: actions.onToggleNotes, id: "sys-update-details" }));
 
   if (installError) {
     card.appendChild(el("div", { class: "banner error" }, [
-      el("div", { text: "Install failed" }),
+      el("strong", { text: "Install failed" }),
       el("div", { class: "muted small", text: installError }),
     ]));
   }

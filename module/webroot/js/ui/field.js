@@ -5,7 +5,7 @@
 //   value    the current value, already read at descriptor.path by the caller
 //   onChange (path, value) => ...  for scalar widgets (text/select/patch/keybox)
 //   context  { id, tag, placeholder, defaultValue, keyboxFiles, addApp(entry), removeApp(entry), openScope(),
-//              labelMap, installedSet, autoInclude, takenBy }
+//              labelMap, installedSet, takenBy }
 //            - id           stable element id, so a re-render can restore focus
 //            - tag          { text, kind, title } drawn beside the label: where the value comes
 //                           from when the field is left empty ("keybox" / "harvested" / "omitted"),
@@ -20,9 +20,6 @@
 //                           the app's real name, not just its package
 //            - installedSet optional Set of installed package names, so a scope chip can
 //                           flag a package that is not currently installed on the device
-//            - autoInclude  whether this profile has auto-include on (scope face empty state)
-//            - autoCount    how many apps the daemon currently auto-includes for it (0 when
-//                           /scope is unavailable), so the face can count what apps[] cannot
 //            - takenBy      for an `exclusive` toggle: the OTHER profile that already owns this
 //                           claim (or null); when set, the switch renders disabled with a
 //                           "used by <name>" note, since only one profile may hold it
@@ -32,6 +29,21 @@
 
 import { el } from "./dom.js";
 import { UID_RE, splitEntry } from "../domain/schema.js";
+
+document.addEventListener("pointerdown", (event) => {
+  document.querySelectorAll(".select-menu[open]").forEach((menu) => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  const menu = document.querySelector(".select-menu[open]");
+  if (!menu) return;
+  menu.open = false;
+  const trigger = menu.querySelector(".select-trigger");
+  if (trigger) trigger.focus();
+});
 
 export function renderField(descriptor, value, onChange, context = {}) {
   switch (descriptor.type) {
@@ -72,9 +84,11 @@ function labelled(descriptor, control, ctx = {}) {
   // Prefer a real form control; but a compound widget (the scope face) has none — its only
   // id-bearing focusable is the "Configure scope" <button id=ctx.id>, so fall back to the first
   // element carrying an id, restoring the label→control association rather than emitting for=null.
-  const focusable = control.matches("input, select, textarea")
-    ? control
-    : control.querySelector("input, select, textarea") || control.querySelector("[id]");
+  const focusable = control.matches("details.select-menu")
+    ? null
+    : control.matches("input, select, textarea")
+      ? control
+      : control.querySelector("input, select, textarea") || control.querySelector("[id]");
   return el("div", { class: "field" }, [
     fieldHead(descriptor, (focusable && focusable.id) || null, ctx),
     control,
@@ -132,30 +146,19 @@ function patchWidget(d, value, onChange, ctx) {
   const custom = (v !== "" && !onPick) || !!ctx.editing;
 
   const options = [
-    { value: "", label: ctx.defaultValue ? "default — " + ctx.defaultValue : "default" },
+    { value: "", label: ctx.defaultValue ? "Default · " + ctx.defaultValue : "Default" },
     ...picks,
-    { value: CUSTOM, label: "custom…" },
+    { value: CUSTOM, label: "Custom value…" },
   ];
-  const select = el("select", {
-    // The picker keeps ctx.id in both states. Handing it to the box instead would make the
-    // caller's focus restore move focus there the moment "custom…" is chosen, and the keyboard
-    // that comes up covers the field it belongs to.
-    id: ctx.id, class: "input",
-    onchange: (e) => {
-      // "custom…" is not a value: it writes the seed, and the box that then appears is left
-      // unfocused, since a keyboard here would cover the field it belongs to.
-      const next = e.target.value === CUSTOM ? customSeed(d, picks, ctx) : e.target.value;
-      if (next === v) return;
-      onChange(d.path, next);
-    },
-  }, options.map((o) => el("option", {
-    value: o.value, selected: o.value === CUSTOM ? custom : o.value === v, text: o.label,
-  })));
+  const select = customSelect(ctx.id, options, custom ? CUSTOM : v, (next) => {
+    const valueNext = next === CUSTOM ? customSeed(d, picks, ctx) : next;
+    if (valueNext !== v) onChange(d.path, valueNext);
+  }, d.label);
 
   const box = custom
     ? textWidget(d, v, onChange, { ...ctx, id: ctx.id + "-v", ariaLabel: d.label + " (custom value)" })
     : null;
-  return el("div", { class: "patch" }, [picker(select), box]);
+  return el("div", { class: "patch" }, [select, box]);
 }
 
 // The picker entry that stands for "a value no option covers". It is not a config value: choosing
@@ -168,7 +171,8 @@ const CUSTOM = "\u0000custom";
 // the 5th, it resolves to the previous month instead -- never to a day still ahead.
 function resolvePick(token) {
   if (token === "@month05") return { label: "YYYY-MM-05", value: "YYYY-MM-05" };
-  return { label: token, value: token };
+  const labels = { system_property: "System property", today: "Today", no: "Omit patch level", harvested: "Use harvested value" };
+  return { label: labels[token] || token, value: token };
 }
 
 // What "custom…" opens the box on: the default the field was taking (a harvested date or OS
@@ -182,17 +186,44 @@ function customSeed(d, picks, ctx) {
 }
 
 function selectWidget(d, value, onChange, ctx) {
-  return picker(el("select", {
-    id: ctx.id, class: "input",
-    onchange: (e) => onChange(d.path, e.target.value),
-  }, (d.options || []).map((opt) =>
-    el("option", { value: opt, selected: opt === value, text: opt }))));
+  return customSelect(ctx.id, (d.options || []).map((opt) => ({ value: opt, label: opt })), value,
+    (next) => onChange(d.path, next), d.label);
 }
 
-// A <select> reads as a text box once appearance:none strips the native arrow back off it.
-// Wrap it with one, so a picker looks like a picker.
-function picker(select) {
-  return el("div", { class: "select-wrap" }, [select, el("span", { class: "select-caret", "aria-hidden": "true" })]);
+function customSelect(id, options, value, onSelect, label = "Select option", disabled = false) {
+  const current = options.find((option) => option.value === value) || options[0];
+  const details = el("details", { class: "select-menu" + (disabled ? " disabled" : "") });
+  const summary = el("summary", {
+    id, class: "select-trigger", role: "combobox", "aria-label": label,
+    "aria-haspopup": "listbox", "aria-expanded": "false",
+    text: current ? current.label : "Select option",
+  });
+  const list = el("div", { class: "select-options", role: "listbox", "aria-label": label });
+  for (const option of options) {
+    const selected = option.value === value;
+    list.appendChild(el("button", {
+      type: "button", class: "select-option" + (selected ? " selected" : ""),
+      role: "option", "aria-selected": selected ? "true" : "false",
+      text: option.label,
+      onclick: () => {
+        details.open = false;
+        summary.setAttribute("aria-expanded", "false");
+        if (!selected) onSelect(option.value);
+      },
+    }));
+  }
+  summary.addEventListener("click", (event) => {
+    if (disabled) { event.preventDefault(); return; }
+    summary.setAttribute("aria-expanded", details.open ? "false" : "true");
+  });
+  details.addEventListener("toggle", () => {
+    summary.setAttribute("aria-expanded", details.open ? "true" : "false");
+    const parent = details.closest(".disclosure, .group");
+    if (parent) parent.classList.toggle("select-open", details.open);
+  });
+  if (disabled) summary.setAttribute("aria-disabled", "true");
+  details.append(summary, list);
+  return details;
 }
 
 // A radio group drawn as one segmented control: every choice visible, one tap to switch, and
@@ -220,19 +251,15 @@ function segmentField(d, value, onChange, ctx) {
 }
 
 function keyboxWidget(d, value, onChange, ctx) {
-  // Union of the discovered files and the current value, so a config that names
-  // a keybox we can't see right now still shows (flagged) rather than vanishing.
   const files = (ctx.keyboxFiles || []).slice();
   if (value && !files.includes(value)) files.push(value);
-  if (files.length === 0) {
-    return picker(el("select", { id: ctx.id, class: "input", disabled: true },
-      [el("option", { text: "no keybox files found" })]));
+  if (!files.length) {
+    return customSelect(ctx.id, [{ value: "", label: "No keybox files found" }], "", () => {}, d.label, true);
   }
-  return picker(el("select", {
-    id: ctx.id, class: "input",
-    onchange: (e) => onChange(d.path, e.target.value),
-  }, files.map((f) =>
-    el("option", { value: f, selected: f === value, text: f + ((ctx.keyboxFiles || []).includes(f) ? "" : " (missing)") }))));
+  return customSelect(ctx.id, files.map((file) => ({
+    value: file,
+    label: file + ((ctx.keyboxFiles || []).includes(file) ? "" : " (missing)"),
+  })), value || files[0], (next) => onChange(d.path, next), d.label);
 }
 
 function applistWidget(d, value, ctx) {
@@ -310,12 +337,7 @@ function scopeWidget(d, value, ctx) {
   const labelMap = ctx.labelMap || null;         // package -> human label
   const installedSet = ctx.installedSet || null; // installed package names
 
-  // apps[] only ever names hand-picked entries, so on its own the count under-reports a profile that
-  // auto-includes. Add the daemon's auto count beside it — otherwise this face says "2 apps" for a
-  // profile being attested for eleven.
-  const autoCount = Number(ctx.autoCount) || 0;
-  const countText = (apps.length ? apps.length + (apps.length === 1 ? " app" : " apps") : "No apps") +
-    (autoCount ? " · " + autoCount + " auto" : "");
+  const countText = apps.length ? apps.length + (apps.length === 1 ? " app" : " apps") : "No apps";
   const header = el("div", { class: "scope-field-head" }, [
     el("span", { class: "scope-field-count", text: countText }),
     el("button", { id: ctx.id, type: "button", class: "btn primary small", text: "Configure scope →", onclick: () => ctx.openScope && ctx.openScope() }),
@@ -346,16 +368,6 @@ function scopeWidget(d, value, ctx) {
       chips.push(el("span", { class: "chip scope-chip more", text: "+" + (apps.length - SCOPE_PREVIEW_MAX) + " more" }));
     }
     kids.push(el("div", { class: "applist scope-preview" }, chips));
-  }
-
-  // Rendered ALONGSIDE the chips, not only instead of them: a profile with picks AND auto-include is
-  // the common case, and it is exactly the one where apps[] alone misleads. Worded from the live
-  // count so it stops claiming apps are added "automatically" when there are none.
-  if (ctx.autoInclude) {
-    kids.push(el("span", { class: "muted small", text: autoCount
-      ? "Auto-include on — " + autoCount + (autoCount === 1 ? " app" : " apps") + " installed since TEESimulator started " +
-        (autoCount === 1 ? "is" : "are") + " also in scope."
-      : "Auto-include on — no new apps in scope yet." }));
   }
 
   return el("div", { class: "scope-field" }, kids);

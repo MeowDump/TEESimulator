@@ -21,73 +21,132 @@
 
 import { el, clear } from "./dom.js";
 
+const MATERIAL_PATHS = {
+  key: "M7 14a5 5 0 1 1 4.9-6H22v4h-2v3h-3v-3h-5.1A5 5 0 0 1 7 14zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  inventory: "M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 7h10v2H7zm0 4h10v2H7zm0 4h6v2H7z",
+  upload: "M19 20H5v-2h14v2zM13 16h-2V8H6l6-6 6 6h-5v8z",
+};
+
+function materialIcon(name, size = 24) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
+  svg.setAttribute("fill", "currentColor");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", MATERIAL_PATHS[name] || MATERIAL_PATHS.key);
+  svg.appendChild(path);
+  return svg;
+}
+
+let keyboxesExpanded = false;
+export function keyboxesAreExpanded() { return keyboxesExpanded; }
+
 export function renderKeyboxes(mount, state, actions) {
   clear(mount);
-  const { files = [] } = state;
+  const { files = [], validity = {}, validityLoading = false } = state;
+  const card = el("section", { class: "card kb-card" });
+  const toggle = el("button", {
+    class: "kb-card-toggle", type: "button",
+    "aria-expanded": keyboxesExpanded ? "true" : "false",
+    onclick: () => {
+      keyboxesExpanded = !keyboxesExpanded;
+      renderKeyboxes(mount, state, actions);
+      if (keyboxesExpanded && actions.onExpand) actions.onExpand();
+    },
+  }, [
+    el("span", { class: "kb-card-title", text: "Keyboxes" }),
+    el("span", { class: "kb-card-meta muted small", text: files.length + (files.length === 1 ? " keybox" : " keyboxes") }),
+    el("span", { class: "kb-card-chevron", "aria-hidden": "true" }),
+  ]);
+  const head = el("div", { class: "kb-card-head" }, [
+    toggle,
+    el("button", { class: "btn primary small", type: "button", text: "Import", onclick: () => actions.onImport() }),
+  ]);
+  card.appendChild(head);
 
-  mount.appendChild(el("div", { class: "panel-head" }, [
-    el("h1", { class: "panel-title", text: "Keyboxes" }),
-    el("button", { class: "btn primary", text: "Import", onclick: () => actions.onImport() }),
-  ]));
-
-  if (!files.length) {
-    mount.appendChild(el("div", { class: "card empty" },
-      [el("p", { class: "muted", text: "No keyboxes yet. Import an *.xml keybox to sign attestations with." })]));
-    return;
+  if (keyboxesExpanded) {
+    if (!files.length) {
+      card.appendChild(el("div", { class: "kb-empty-inline" }, [
+        el("strong", { text: "No keyboxes yet" }),
+        el("span", { class: "muted small", text: "Import an XML keybox to inspect and manage it here." }),
+      ]));
+    } else {
+      const list = el("ul", { class: "kb-list kb-list-modern" });
+      for (const name of files) {
+        list.appendChild(el("li", { class: "kb-row kb-row-modern" }, [
+          el("button", { class: "kb-name kb-name-modern", type: "button", title: "Inspect " + name, onclick: () => actions.inspect(name) }, [
+            el("span", { class: "kb-file-icon", "aria-hidden": "true" }, [materialIcon("key", 19)]),
+            el("span", { class: "kb-file-info" }, [
+              el("span", { class: "kb-file", text: name }),
+              (() => {
+                const result = validity[name] || null;
+                const status = result ? result.status : (validityLoading ? "checking" : "unchecked");
+                const label = result ? result.label : (validityLoading ? "Checking…" : "Not checked");
+                return el("span", { class: "keybox-validity keybox-validity--" + status, text: label });
+              })(),
+            ]),
+          ]),
+          el("div", { class: "keybtns kb-actions" }, [
+            el("button", { class: "btn small ghost", type: "button", text: "Rename", onclick: () => actions.rename(name) }),
+            el("button", { class: "btn small danger ghost", type: "button", text: "Delete", onclick: () => actions.delete(name) }),
+          ]),
+        ]));
+      }
+      card.appendChild(list);
+    }
   }
-
-  const list = el("ul", { class: "kb-list card" });
-  for (const name of files) {
-    list.appendChild(el("li", { class: "kb-row" }, [
-      // The name is the inspect trigger: a small keybox badge + the filename, keyboard-reachable,
-      // that wraps instead of shoving the Rename/Delete buttons off the row.
-      el("button", {
-        class: "kb-name mono", type: "button",
-        title: "Inspect " + name, onclick: () => actions.inspect(name),
-      }, [
-        el("span", { class: "kb-icon", "aria-hidden": "true" }),
-        el("span", { class: "kb-file", text: name }),
-      ]),
-      el("div", { class: "keybtns" }, [
-        el("button", { class: "btn small ghost", text: "Rename", onclick: () => actions.rename(name) }),
-        el("button", { class: "btn small danger ghost", text: "Delete", onclick: () => actions.delete(name) }),
-      ]),
-    ]));
-  }
-  mount.appendChild(list);
+  mount.appendChild(card);
 }
 
 export function renderKeyboxImport(state, actions) {
   const { importName = "", importContent = "", error = null } = state;
-
-  // No `accept` filter: Android's document picker greys out any file whose provider
-  // MIME isn't an exact match (a keybox reports text/xml or octet-stream, not the
-  // application/xml the filter asks for), so it looked like "no file is selectable".
-  // We validate the content after reading instead, so any file can be chosen.
   const fileInput = el("input", {
-    class: "input", type: "file",
-    onchange: (e) => { const f = e.target.files && e.target.files[0]; if (f) actions.pickFile(f); },
+    class: "file-picker-input", type: "file",
+    // Android document providers often report XML as application/octet-stream or
+    // text/plain. A wildcard avoids the native chooser filtering those files out;
+    // importKeybox still validates the selected file's XML content before writing.
+    accept: "*/*",
+    "aria-label": "Choose keybox XML file",
+    onchange: (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) actions.pickFile(file);
+    },
   });
-  // Bare keystrokes only sync the controller's field; they never re-render, so the
-  // caret is never yanked mid-type. A discrete pickFile/import redraws.
-  const nameInput = el("input", {
-    class: "input", type: "text", value: importName, placeholder: "keybox.xml",
-    autocapitalize: "off", autocorrect: "off", spellcheck: "false",
-    oninput: (e) => actions.setImportName(e.target.value),
-  });
-
-  return el("div", {}, [
+  return el("div", { class: "keybox-import" }, [
     el("div", { class: "sheet-head" }, [
-      el("h2", { text: "Import keybox" }),
+      el("div", {}, [
+        el("h2", { text: "Import keybox" }),
+        el("p", { class: "muted small", text: "The file is copied into /data/adb/teesim; the name field becomes its filename." }),
+      ]),
       el("button", { class: "iconbtn", type: "button", "aria-label": "Close", onclick: () => actions.close() }, [
         el("span", { class: "x-mark", "aria-hidden": "true" }),
       ]),
     ]),
     error ? el("div", { class: "banner error" }, [el("div", { text: error })]) : null,
-    el("div", { class: "field" }, [el("span", { class: "field-label", text: "Keybox file" }), fileInput]),
-    el("div", { class: "field" }, [el("span", { class: "field-label", text: "Save as" }), nameInput]),
-    el("button", { class: "btn primary block sheet-submit", text: "Import", disabled: !importContent, onclick: () => actions.import() }),
-    el("p", { class: "field-help", text: "The file is copied into /data/adb/teesim; the name field becomes its filename." }),
+    el("div", { class: "field" }, [
+      el("span", { class: "field-label", text: "Keybox file" }),
+      el("div", { class: "file-picker" }, [
+        el("span", { class: "file-picker-mark", "aria-hidden": "true" }, [materialIcon("upload", 20)]),
+        el("span", { class: "file-picker-copy" }, [
+          el("strong", { text: importContent ? "File selected" : "Choose XML file" }),
+          el("span", { class: "muted small", text: importContent ? importName || "Ready to import" : "Choose an XML keybox from your device" }),
+        ]),
+        fileInput,
+      ]),
+      el("span", { class: "field-help", text: "XML files are validated before they are imported." }),
+    ]),
+    el("div", { class: "field" }, [
+      el("label", { class: "field-label", for: "keybox-import-name", text: "Save as" }),
+      el("input", {
+        id: "keybox-import-name", class: "input", type: "text", value: importName,
+        placeholder: "keybox.xml", autocapitalize: "off", autocorrect: "off", spellcheck: "false",
+        oninput: (e) => actions.setImportName(e.target.value),
+      }),
+    ]),
+    el("button", { class: "btn primary block sheet-submit", text: "Import keybox", disabled: !importContent, onclick: () => actions.import() }),
   ]);
 }
 

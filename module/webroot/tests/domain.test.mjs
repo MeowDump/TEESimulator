@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  emptyProfile, emptyConfig,
+  emptyProfile, emptyConfig, FIELDS,
   PKG_RE, PKG_USER_RE, PROFILE_RE, KEYBOX_RE, PATCH_RE, OSVER_RE, MODE_RE, HASH_RE, UID_RE,
   APP_ENTRY_RE,
   splitEntry, entryToken,
@@ -23,6 +23,22 @@ function validProfile(apps = ["com.example.app"]) {
 function configWith(profiles) {
   return { version: 1, profiles };
 }
+
+test("UI-hidden device identifiers remain preserved in the profile data", () => {
+  const p = validProfile();
+  for (const key of ["serial", "imei", "meid", "imei2"]) {
+    const field = FIELDS.find((item) => item.key === key);
+    assert.ok(field, `${key} remains in the profile schema`);
+    assert.equal(field.ui, false, `${key} is hidden from the profile editor`);
+    p[key] = `${key}-existing-value`;
+  }
+  const saved = JSON.parse(JSON.stringify(p));
+  for (const key of ["serial", "imei", "meid", "imei2"]) {
+    assert.equal(saved[key], `${key}-existing-value`);
+  }
+  assert.equal(validateProfile("default", saved).length, 0);
+});
+
 
 test("validateConfig accepts a well-formed config", () => {
   const r = validateConfig(configWith({ pixel: validProfile() }));
@@ -126,7 +142,7 @@ test("a package listed twice in ONE profile is not a cross-profile duplicate", (
   assert.equal(r.ok, true, JSON.stringify(r.errors));
 });
 
-// --- scope: raw-uid tokens & auto-include --------------------------------
+// --- scope: raw-uid tokens ------------------------------------------------
 test("a uid: token is accepted as an app entry", () => {
   const r = validateConfig(configWith({ p: validProfile(["com.ok", "uid:10123"]) }));
   assert.equal(r.ok, true, JSON.stringify(r.errors));
@@ -180,36 +196,12 @@ test("splitEntry / entryToken round-trip an entry", () => {
   }
 });
 
-test("autoIncludeNewApps=true makes an empty apps list valid", () => {
+test("an empty app scope is invalid because every profile must explicitly select apps", () => {
   const p = validProfile([]);
-  p.autoIncludeNewApps = true;
-  const r = validateConfig(configWith({ p }));
-  assert.equal(r.ok, true, JSON.stringify(r.errors));
-});
-
-test("autoIncludeNewApps=false with an empty apps list is still invalid", () => {
-  const p = validProfile([]);
-  p.autoIncludeNewApps = false;
+  p.autoIncludeNewApps = true; // legacy field must not bypass current validation
   const r = validateConfig(configWith({ p }));
   assert.equal(r.ok, false);
   assert.ok(r.errors.some((e) => e.profile === "p" && e.field === "apps"));
-});
-
-test("two profiles both auto-including new apps is an error on BOTH", () => {
-  const a = validProfile(["com.a"]); a.autoIncludeNewApps = true;
-  const b = validProfile(["com.b"]); b.autoIncludeNewApps = true;
-  const r = validateConfig(configWith({ a, b }));
-  assert.equal(r.ok, false);
-  const autoErrs = r.errors.filter((e) => e.field === "autoIncludeNewApps");
-  assert.ok(autoErrs.some((e) => e.profile === "a"));
-  assert.ok(autoErrs.some((e) => e.profile === "b"));
-});
-
-test("exactly one profile auto-including new apps is fine", () => {
-  const a = validProfile(["com.a"]); a.autoIncludeNewApps = true;
-  const b = validProfile(["com.b"]);
-  const r = validateConfig(configWith({ a, b }));
-  assert.equal(r.ok, true, JSON.stringify(r.errors));
 });
 
 test("two profiles both applying system properties is an error on BOTH", () => {
