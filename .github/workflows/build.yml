@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [dev]
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -18,7 +18,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: MeowSimulator-${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -31,6 +31,15 @@ jobs:
         with:
           submodules: recursive
           fetch-depth: 0
+
+      - name: Detect module name
+        id: project
+        run: |
+          set -euo pipefail
+          name=$(sed -n 's/^name=//p' module/module.prop | head -n 1 | tr -d '\r')
+          test -n "$name" || { echo "::error::Could not read module name from module/module.prop"; exit 1; }
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "Using module name: $name"
 
       - name: Verify stable release branch
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_type == 'stable' }}
@@ -46,6 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          PROJECT_NAME: ${{ steps.project.outputs.name }}
         run: |
           python3 <<'PY'
           import json
@@ -71,6 +81,7 @@ jobs:
               return ".".join(str(x) for x in parts)
 
           repo = os.environ["GITHUB_REPOSITORY"]
+          project_name = os.environ["PROJECT_NAME"]
           update_path = Path("module/update.json")
           update = json.loads(update_path.read_text())
           existing_code = int(update["versionCode"])
@@ -148,7 +159,7 @@ jobs:
               release_tag = release_version
               release_code = existing_code + 1
 
-              sections = [f"# MeowSimulator {release_version}", ""]
+              sections = [f"# {project_name} {release_version}", ""]
               for heading, entries in categorized.items():
                   if entries:
                       sections.extend([f"## {heading}", ""])
@@ -166,7 +177,7 @@ jobs:
               update["versionCode"] = release_code
               update["zipUrl"] = (
                   f"https://github.com/{repo}/releases/download/{release_tag}/"
-                  f"MeowSimulator-{release_version}-{release_code}-Release.zip"
+                  f"{project_name}-{release_version}-{release_code}-Release.zip"
               )
               update["changelog"] = (
                   f"https://raw.githubusercontent.com/{repo}/dev/module/changelog.md"
@@ -187,6 +198,7 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_type == 'stable' }}
         env:
           TAG: ${{ steps.release_meta.outputs.tag }}
+          PROJECT_NAME: ${{ steps.project.outputs.name }}
         run: |
           set -euo pipefail
           if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
@@ -196,7 +208,7 @@ jobs:
             if ! git diff --cached --quiet; then
               git commit -m "chore(release): ${TAG} [skip ci]"
             fi
-            git tag -a "$TAG" -m "MeowSimulator ${TAG}"
+            git tag -a "$TAG" -m "${PROJECT_NAME} ${TAG}"
             # Push branch and tag atomically. If either ref cannot be updated, neither is published.
             git push --atomic origin HEAD:refs/heads/dev "refs/tags/$TAG"
           fi
@@ -254,10 +266,12 @@ jobs:
 
       - name: Stage the module artifacts
         id: artifacts
+        env:
+          PROJECT_NAME: ${{ steps.project.outputs.name }}
         run: |
           set -euo pipefail
-          rel=$(find out -maxdepth 1 -name 'MeowSimulator-*-Release.zip' -print -quit)
-          dbg=$(find out -maxdepth 1 -name 'MeowSimulator-*-Debug.zip' -print -quit)
+          rel=$(find out -maxdepth 1 -name "${PROJECT_NAME}-*-Release.zip" -print -quit)
+          dbg=$(find out -maxdepth 1 -name "${PROJECT_NAME}-*-Debug.zip" -print -quit)
           test -n "$rel" && test -n "$dbg"
           unzip -tq "$rel"
           unzip -tq "$dbg"
@@ -287,23 +301,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release_meta.outputs.tag }}
           VERSION_NAME: ${{ steps.release_meta.outputs.version_name }}
+          PROJECT_NAME: ${{ steps.project.outputs.name }}
         run: |
           set -euo pipefail
 
           # Stable assets use a deterministic filename matching module/update.json.
-          for z in out/MeowSimulator-*-Release.zip out/MeowSimulator-*-Debug.zip; do
+          for z in out/"${PROJECT_NAME}"-*-Release.zip out/"${PROJECT_NAME}"-*-Debug.zip; do
             clean=$(echo "$z" | sed -E 's/-[0-9a-f]{7,}-(Release|Debug)\.zip$/-\1.zip/')
             [ "$z" = "$clean" ] || mv "$z" "$clean"
           done
-          rel=$(find out -maxdepth 1 -name 'MeowSimulator-*-Release.zip' -print -quit)
-          dbg=$(find out -maxdepth 1 -name 'MeowSimulator-*-Debug.zip' -print -quit)
+          rel=$(find out -maxdepth 1 -name "${PROJECT_NAME}-*-Release.zip" -print -quit)
+          dbg=$(find out -maxdepth 1 -name "${PROJECT_NAME}-*-Debug.zip" -print -quit)
           test -n "$rel" && test -n "$dbg"
 
           # The release source, generated OTA metadata, and changelog were committed and
           # tagged before the build. This step only publishes the already-verified assets.
           gh release create "$TAG" \
             --latest \
-            --title "MeowSimulator ${VERSION_NAME}" \
+            --title "${PROJECT_NAME} ${VERSION_NAME}" \
             --notes-file module/changelog.md \
             "$rel" "$dbg"
 
@@ -314,6 +329,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+          PROJECT_NAME: ${{ steps.project.outputs.name }}
         run: |
           set -euo pipefail
           code=$(git rev-list HEAD --count)
@@ -338,10 +354,10 @@ jobs:
           gh release create "$tag" \
             --prerelease \
             --target "${{ github.sha }}" \
-            --title "MeowSimulator canary ${code}" \
+            --title "${PROJECT_NAME} canary ${code}" \
             --notes "$notes" \
-            out/MeowSimulator-*-Release.zip \
-            out/MeowSimulator-*-Debug.zip
+            out/"${PROJECT_NAME}"-*-Release.zip \
+            out/"${PROJECT_NAME}"-*-Debug.zip
 
       - name: Keep only the five most recent canaries
         if: >-
