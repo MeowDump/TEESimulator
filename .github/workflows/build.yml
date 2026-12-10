@@ -38,13 +38,17 @@ jobs:
           set -euo pipefail
           name=$(sed -n 's/^name=//p' module/module.prop | head -n 1 | tr -d '\r')
           test -n "$name" || { echo "::error::Could not read module name from module/module.prop"; exit 1; }
+          asset_prefix=$(printf '%s' "$name" | tr -cd '[:alnum:]._-' )
+          test -n "$asset_prefix" || { echo "::error::Module name cannot form an asset filename: $name"; exit 1; }
           echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "Using module name: $name"
+          echo "asset_prefix=$asset_prefix" >> "$GITHUB_OUTPUT"
+          echo "Using module name: $name (asset prefix: $asset_prefix)"
+
 
       - name: Verify stable release branch
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_type == 'stable' }}
         run: |
-          if [ "$GITHUB_REF" != "refs/heads/dev" ]; then
+          if [ "$GITHUB_REF" != "refs/heads/meow" ]; then
             echo "::error::Stable releases must be dispatched from the dev branch because OTA metadata is served from dev."
             exit 1
           fi
@@ -217,7 +221,7 @@ jobs:
             fi
             git tag -a "$TAG" -m "${PROJECT_NAME} ${TAG}"
             # Push branch and tag atomically. If either ref cannot be updated, neither is published.
-            git push --atomic origin HEAD:refs/heads/dev "refs/tags/$TAG"
+            git push --atomic origin HEAD:refs/heads/meow "refs/tags/$TAG"
           fi
 
       - name: Install build tools
@@ -273,10 +277,10 @@ jobs:
 
       - name: Stage the module artifacts
         id: artifacts
+        env:
+          ASSET_PREFIX: ${{ steps.project.outputs.asset_prefix }}
         run: |
           set -euo pipefail
-          # Gradle's archive prefix is independent of module.prop's display name.
-          # Discover the actual outputs by build variant instead of assuming the names match.
           mapfile -t release_zips < <(find out -maxdepth 1 -type f -name '*-Release.zip' -print | sort)
           mapfile -t debug_zips < <(find out -maxdepth 1 -type f -name '*-Debug.zip' -print | sort)
           if [ "${#release_zips[@]}" -ne 1 ] || [ "${#debug_zips[@]}" -ne 1 ]; then
@@ -285,8 +289,32 @@ jobs:
             find out -maxdepth 1 -type f -printf '%f\\n' | sort || true
             exit 1
           fi
-          rel="${release_zips[0]}"
-          dbg="${debug_zips[0]}"
+
+          gradle_prefix=$(sed -nE 's/^[[:space:]]*rootProject\.name[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' settings.gradle.kts | head -n 1)
+          test -n "$gradle_prefix" || { echo "::error::Could not read rootProject.name from settings.gradle.kts"; exit 1; }
+
+          rename_archive() {
+            local source="$1"
+            local filename suffix destination
+            filename=$(basename "$source")
+            case "$filename" in
+              "$gradle_prefix"-*) suffix="${filename#"$gradle_prefix"-}" ;;
+              *)
+                echo "::error::Unexpected Gradle archive name '$filename' (expected prefix '$gradle_prefix-')."
+                return 1
+                ;;
+            esac
+            destination="out/${ASSET_PREFIX}-${suffix}"
+            if [ "$source" != "$destination" ]; then
+              mv "$source" "$destination"
+            fi
+            printf '%s\n' "$destination"
+          }
+
+          rel=$(rename_archive "${release_zips[0]}")
+          dbg=$(rename_archive "${debug_zips[0]}")
+          echo "Release archive: $rel"
+          echo "Debug archive: $dbg"
           unzip -tq "$rel"
           unzip -tq "$dbg"
           mkdir -p artifact-release artifact-debug
@@ -341,7 +369,7 @@ jobs:
 
       - name: Publish canary prerelease
         if: >-
-          success() && github.event_name == 'push' && github.ref == 'refs/heads/dev'
+          success() && github.event_name == 'push' && github.ref == 'refs/heads/meow'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -380,7 +408,7 @@ jobs:
 
       - name: Keep only the five most recent canaries
         if: >-
-          success() && github.event_name == 'push' && github.ref == 'refs/heads/dev'
+          success() && github.event_name == 'push' && github.ref == 'refs/heads/meow'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
